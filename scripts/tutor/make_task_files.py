@@ -43,6 +43,14 @@ ARMS = {
                                   'teacher.hit_round_steps': 6000, 'teacher.hit_batch_steps': 150, 'teacher.lm_sobolev': 1.0},
     'lmmodel_every_fit3x_sob': {'teacher.kind': 'lmmodel', 'teacher.lm_model_jac': 'every', 'teacher.iters': 10,
                                 'teacher.hit_round_steps': 6000, 'teacher.hit_batch_steps': 150, 'teacher.lm_sobolev': 1.0},
+    # REQUESTS R10, no teacher: demonstrations plus kept rewinds (augment and the gate calibration off: no teacher
+    # labels anywhere). One shot: one round, the reference run's simulator total spent on rewinds; rounds: the
+    # task's rounds, one rewind per labelled state, seeded near the visited states. Cloning only = rounds 0.
+    'rw_oneshot': {'teacher.kind': 'rewind', 'teacher.rw_mode': 'oneshot', 'teacher.rw_budget': 18000000, 'rounds': 1,
+                   'augment.replay_batches': 0, 'augment.perturb_batches': 0, 'gate.auto_noise': 0.0},
+    'rw_rounds': {'teacher.kind': 'rewind', 'teacher.rw_mode': 'rounds', 'augment.replay_batches': 0,
+                  'augment.perturb_batches': 0, 'gate.auto_noise': 0.0},
+    'clone': {'rounds': 0},
     'hsfwd': {'teacher.kind': 'hindsight', 'teacher.hs_form': 'forward', 'teacher.sample_n': 64,
               'teacher.sample_noise': 0.1},
 }

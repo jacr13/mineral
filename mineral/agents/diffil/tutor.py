@@ -4,11 +4,14 @@ The agent is MENTOR itself (mentor.py, unchanged); this subclass only
   - builds the teacher named by mentor.teacher.kind when it is one of the TUTOR teachers (mentor_gf.GF_TEACHERS,
     which include mentor_hit's): MENTOR.train is run with kind 'rejoin', and the teacher it assigns is replaced by the
     TUTOR teacher, built with the same arguments; any MENTOR kind runs MENTOR's own code path;
-  - hands every round's learner rollout to teachers that learn from simulated segments (observe_rollout).
+  - hands every round's learner rollout to teachers that learn from simulated segments (observe_rollout);
+  - teacher.kind=rewind (mentor_rewind, no teacher): the round's labels are rewound demonstration segments instead of
+    teacher labels at learner states (label() is replaced; augment and the gate calibration must be off).
 Nothing in mentor.py or the MENTOR configuration is modified, so merges from mentor-wip stay clean.
 Stage I is MENTOR's (choose invert.jacobian=fd or broyden with refresh_jacobian=fd for no gradient).
 """
 
+import torch
 from omegaconf import OmegaConf
 
 from .mentor import MENTOR, RejoinTeacher
@@ -54,6 +57,20 @@ class TUTOR(MENTOR):
         if hasattr(self._teacher, 'round_stats'):  # diagnostics of the teachers that learn a model
             stats.update(self._teacher.round_stats())
         return stats
+
+    def label(self, visited, n_batches=None):
+        from .mentor_rewind import RewindTeacher
+
+        if not isinstance(self._teacher, RewindTeacher):
+            return super().label(visited, n_batches)
+        if n_batches is not None:  # augment / gate calibration would label demo-derived states with a teacher
+            raise ValueError('teacher.kind=rewind: set augment.replay_batches = augment.perturb_batches = 0 and gate.auto_noise = 0')
+        cfg = self.mentor_config
+        need = int(cfg.teacher.batch) * int(cfg.teacher.batches_per_round)
+        x, a, c = self._teacher.rewinds(visited, need, float(cfg.gate.tau))
+        self.last_label_index = torch.zeros(0, dtype=torch.long, device=self.device)
+        self.last_label_k = torch.full((x.shape[0],), -1, dtype=torch.long, device=self.device)  # demo-derived states
+        return x, a, c
 
     def collect(self):
         visited = super().collect()

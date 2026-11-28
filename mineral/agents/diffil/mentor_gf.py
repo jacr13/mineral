@@ -544,6 +544,9 @@ def _register_late():
     from .mentor_lr import LowRankLMTeacher
 
     GF_TEACHERS['lmlr'] = LowRankLMTeacher
+    from .mentor_rewind import RewindTeacher
+
+    GF_TEACHERS['rewind'] = RewindTeacher  # no teacher: labels from rewound and replayed demonstration segments
 
 
 _register_late()

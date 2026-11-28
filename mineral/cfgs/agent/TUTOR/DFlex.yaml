@@ -52,6 +52,24 @@ mentor:
       # lmlr: LM on a low-rank plan a_bar + B z (lr_time cosines over the K steps x actions, or lr_act Stage I PCs)
       lr_time: 3
       lr_act: 0
+      # rewind (no teacher, REQUESTS R10): labels = rewound (learned backward model + corrector) and replayed demo
+      # segments of rw_L steps with action noise rw_sigma; rw_mode oneshot (rw_budget steps in round 1) or rounds
+      # (one segment per labelled learner state, seeded near it, rw_sigma adapted); see mentor_rewind.py
+      rw_L: 8
+      rw_sigma: 0.1
+      rw_sigma_min: 0.02
+      rw_sigma_max: 0.6
+      rw_noise: iid
+      rw_iters: 10
+      rw_alpha: 0.5
+      rw_mode: rounds
+      rw_adapt: true
+      rw_shift: 8
+      rw_budget: 0
+      rw_model_steps: 20000
+      rw_replay_copies: 6
+      rw_replay_noise: 0.2
+      rw_chunk: 2000
       # rejoin_diag (DIAGNOSTIC, uses gradients; REQUESTS R3): label = warm + diag_shrink (adam - warm) + diag_noise N(0, I)
       diag_shrink: 1.0
       diag_noise: 0.0
