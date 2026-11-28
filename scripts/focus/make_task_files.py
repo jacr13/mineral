@@ -189,6 +189,10 @@ F_ARMS['f_fix_ot'] = dict(_N, actor_bootstrap='next_state')
 # DTW / no alignment with the fixed bootstrap (Joao, 2026-11-28: main FOCUS arm = fixed bootstrap + annealed
 # schedule, so the alignment comparison is rerun with it as f_fix_dtw__anneal / f_fix_noalign__anneal)
 F_ARMS['f_fix_dtw'] = dict(_N, imitation_loss_type='softdtw', actor_bootstrap='next_state')
+# Noise fix candidate (Joao 2026-11-29, small test on tuning seeds): a larger Sinkhorn epsilon, which in the gradient
+# smoke test (scripts/focus/noise_grad_smoke.py) removes OT's pull away from the expert under large demonstration noise.
+for _eps in (0.3, 1):
+    F_ARMS[f'f_fix_eps{_eps:g}'] = dict(_N, actor_bootstrap='next_state', loss_ot_eps=float(_eps))
 F_ARMS['f_fix_noalign'] = dict(_N, imitation_loss_type='index', actor_bootstrap='next_state')
 # few-demonstration study with the main arm (Joao, 2026-11-28: redo it with the new formulation), run as
 # f_fix_demos<N>__anneal

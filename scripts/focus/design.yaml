@@ -160,6 +160,15 @@ p3main:
          bl_gaifo_tuned__tm, bl_gail_tuned__tm, bl_maad_tuned__tm, bl_dac__tm,
          bl_opolo__tm, bl_pwil_tuned__tm, bl_ild_tuned__tm, bl_diffmimic__tm]
 
+# Noise fix test (Joao 2026-11-29): main arm with a larger Sinkhorn epsilon, clean and large-noise Hopper, tuning seeds
+# only (a candidate fix, not tuned on the reported seeds).
+p5noisefix:
+  seeds: tuning
+  tasks: [hopper]
+  arms: [f_fix_ot__anneal, f_fix_ot__anneal__n4, f_fix_ot__anneal__n8, f_fix_ot__anneal__n16,  # control, same seeds
+         f_fix_eps0.3__anneal, f_fix_eps1__anneal, f_fix_eps0.3__anneal__n4, f_fix_eps1__anneal__n4,
+         f_fix_eps0.3__anneal__n8, f_fix_eps1__anneal__n8, f_fix_eps0.3__anneal__n16, f_fix_eps1__anneal__n16]
+
 # Light tuning of the score-function arm (Phase 4 item 1: the weaker arm gets light tuning): actor lr, tuning seeds.
 p4sftune:
   seeds: tuning
