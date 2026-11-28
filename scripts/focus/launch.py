@@ -71,6 +71,9 @@ def cells(batch):
 # Supervisor pilots (measured 25-26 Nov: FOCUS Hopper 4 per V100 at 2.4x throughput, Humanoid gains nothing):
 # task -> (gpu_share, expected hours when sharing a GPU, GPU memory GB). Humanoid / SNU Humanoid fill a GPU alone.
 PACK = {'cartpoleswingup': (0.3, 1.0, 1.5), 'hopper': (0.3, 2.5, 1.5), 'cheetah': (0.5, 2.5, 1.5), 'ant': (0.5, 3.0, 1.5)}
+# Time-matched baselines (<baseline>__tm, R25) on Humanoid / SNU: no backpropagation through the simulator, so they are
+# packed two per GPU; their runs are long (up to ~7 h training alone), so launch them --resumable (Joao 2026-11-28).
+PACK_TM = {'humanoid': (0.5, 8.0, 3.0), 'snu_humanoid': (0.5, 8.0, 3.0)}
 
 
 def main():
@@ -149,8 +152,11 @@ def main():
             cmd += ['--cluster', args.cluster]
         for a in args.attach_input:
             cmd += ['--attach_input', a]
-        if args.pack and task in PACK:
-            share, hours, mem_gb = PACK[task]
+        spec = PACK_TM.get(task) if arm.endswith('__tm') and task in PACK_TM else PACK.get(task)
+        if args.pack and spec:
+            if task in PACK_TM and arm.endswith('__tm') and not args.resumable:
+                raise SystemExit(f'{task}:{arm}: long packed runs need --resumable')
+            share, hours, mem_gb = spec
             cmd += ['--packable', '--gpu_share', str(share), '--gpu_mem_gb', str(mem_gb),
                     '--expected_seconds', str(int(hours * 3600))]
         if args.resumable:
