@@ -228,8 +228,33 @@ BUDGET_SCALE = {'p3time': 0.05}
 
 
 def budget_of(batch, task, arm):
+    if arm.endswith('__tm'):
+        return tm_budget(task, arm[:-len('__tm')])
     b = OOPS_BUDGET if arm.startswith('bl_oops') else {**TASKS, **REWARPED_TASKS}[task][1]
     return int(b * BUDGET_SCALE.get(batch, 1.0))
+
+
+# Time-matched baselines (writer request R25; Joao 2026-11-28: runs on any GPU, time read afterwards from the RTX 3090
+# timing batch p3time with each run's own time profile, scripts/focus/timing.py). Training hours at the budget on an
+# RTX 3090 (timing.py, 28 Nov 2026), Hopper / Ant / Humanoid / SNU. A baseline's time-matched step budget is its budget
+# x TM_MARGIN x FOCUS's hours / its own hours, rounded up to the 0.5 M evaluation grid, so its curve covers FOCUS's
+# training time with a margin; no other setting changes (max_agent_steps is only a stop condition for these methods,
+# REQUESTS R25 (4)).
+TM_HOURS_3090 = {
+    'f_main_ot': (1.21, 1.29, 4.17, 3.66),
+    'bl_gaifo_tuned': (0.29, 0.32, 1.25, 1.16), 'bl_gail_tuned': (0.33, 0.32, 1.27, 1.10),
+    'bl_maad_tuned': (0.94, 1.13, 2.16, 2.17), 'bl_dac': (0.43, 0.40, 1.38, 1.23),
+    'bl_opolo': (0.44, 0.46, 1.46, 1.31), 'bl_pwil_tuned': (0.35, 0.36, 1.39, 1.16),
+    'bl_ild_tuned': (0.70, 0.79, 3.39, 3.21), 'bl_diffmimic': (0.15, 0.20, 1.94, 1.62),
+}
+TM_TASKS = ('hopper', 'ant', 'humanoid', 'snu_humanoid')
+TM_MARGIN = 1.3
+
+
+def tm_budget(task, base):
+    i = TM_TASKS.index(task)
+    steps = TASKS[task][1] * TM_MARGIN * TM_HOURS_3090['f_main_ot'][i] / TM_HOURS_3090[base][i]
+    return int(-(-steps // EVAL_EVERY) * EVAL_EVERY)
 
 
 ZO_AGENTS = {'FOCUS/DFlexAntPPO': 'ppo', 'FOCUS/DFlexAntSAC': 'sac'}
@@ -407,6 +432,8 @@ def arm_task_file(batch, task, arm):
         return noisy_task_file(batch, task, arm)
     if re.search(r'__d[0-9]+$', arm):
         return demos_task_file(batch, task, arm)
+    if arm.endswith('__tm'):
+        return tm_task_file(batch, task, arm)
     return baseline_task_file(batch, task, arm) if arm.startswith('bl_') else task_file(batch, task, arm)
 
 
@@ -453,6 +480,18 @@ def _set_n_trajs(obj, n):
         for v in obj:
             count += _set_n_trajs(v, n)
     return count
+
+
+def tm_task_file(batch, task, arm):
+    """<baseline>__tm: the baseline with the time-matched step budget (tm_budget); everything else as the arm."""
+    base = arm[:-len('__tm')]
+    if base not in TM_HOURS_3090 or not base.startswith('bl_'):
+        raise ValueError(f'{arm}: no RTX 3090 time for {base}')
+    body = baseline_task_file(batch, task, base)
+    fam = BASELINES[base[3:].split('_')[0]][1]
+    body['agent'][fam]['max_agent_steps'] = budget_of(batch, task, arm)
+    body['logdir'] = f'workdir/focus-{batch}-{task}-{arm}/$(date +%Y%m%d-%H%M%S.%2N)'
+    return body
 
 
 def demos_task_file(batch, task, arm):
