@@ -59,7 +59,14 @@ ARMS = {
                     'lr1e4_e1_bc10': {'teacher.pg_lr': 1e-4, 'teacher.pg_epochs': 1, 'teacher.pg_bc': 10.0},
                     'lr3e4_e2_bc3': {'teacher.pg_lr': 3e-4, 'teacher.pg_epochs': 2, 'teacher.pg_bc': 3.0},
                     'lr1e4_e1_bc1_s01': {'teacher.pg_lr': 1e-4, 'teacher.pg_epochs': 1, 'teacher.pg_bc': 1.0,
-                                         'teacher.pg_sigma': 0.1}}.items()},
+                                         'teacher.pg_sigma': 0.1},
+                    # second sweep (stronger updates, more rounds)
+                    'lr1e3_e4_bc3': {'teacher.pg_lr': 1e-3, 'teacher.pg_epochs': 4, 'teacher.pg_bc': 3.0},
+                    'lr3e4_e4_bc3_r60': {'teacher.pg_lr': 3e-4, 'teacher.pg_epochs': 4, 'teacher.pg_bc': 3.0, 'rounds': 60},
+                    'lr3e4_e2_bc3_r60_g32': {'teacher.pg_lr': 3e-4, 'teacher.pg_epochs': 2, 'teacher.pg_bc': 3.0,
+                                             'rounds': 60, 'teacher.pg_group': 32},
+                    'lr3e4_e2_bc1_r60': {'teacher.pg_lr': 3e-4, 'teacher.pg_epochs': 2, 'teacher.pg_bc': 1.0, 'rounds': 60},
+                    }.items()},
     'hsfwd': {'teacher.kind': 'hindsight', 'teacher.hs_form': 'forward', 'teacher.sample_n': 64,
               'teacher.sample_noise': 0.1},
 }
