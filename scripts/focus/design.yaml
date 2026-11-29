@@ -164,7 +164,14 @@ p3main:
 # only (a candidate fix, not tuned on the reported seeds).
 p5noisefix:
   seeds: tuning
-  tasks: [hopper]
+  tasks: [hopper, ant, humanoid]
+  # Ant / Humanoid (2026-11-29): does eps 1 cost anything where OT beats no alignment? clean (both) and sigma 8 (Ant)
+  skip:
+    ant: [f_fix_eps0.3__anneal, f_fix_eps0.3__anneal__n4, f_fix_eps0.3__anneal__n8, f_fix_eps0.3__anneal__n16,
+          f_fix_ot__anneal__n4, f_fix_eps1__anneal__n4, f_fix_ot__anneal__n16, f_fix_eps1__anneal__n16]
+    humanoid: [f_fix_eps0.3__anneal, f_fix_eps0.3__anneal__n4, f_fix_eps0.3__anneal__n8, f_fix_eps0.3__anneal__n16,
+               f_fix_ot__anneal__n4, f_fix_eps1__anneal__n4, f_fix_ot__anneal__n8, f_fix_eps1__anneal__n8,
+               f_fix_ot__anneal__n16, f_fix_eps1__anneal__n16]
   arms: [f_fix_ot__anneal, f_fix_ot__anneal__n4, f_fix_ot__anneal__n8, f_fix_ot__anneal__n16,  # control, same seeds
          f_fix_eps0.3__anneal, f_fix_eps1__anneal, f_fix_eps0.3__anneal__n4, f_fix_eps1__anneal__n4,
          f_fix_eps0.3__anneal__n8, f_fix_eps1__anneal__n8, f_fix_eps0.3__anneal__n16, f_fix_eps1__anneal__n16]
