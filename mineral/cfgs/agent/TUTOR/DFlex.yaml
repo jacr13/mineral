@@ -101,6 +101,9 @@ mentor:
       pg_clip: 0.2
       pg_bc: 1.0
       pg_width: 8192
+      pg_grad_clip: 0.0
+      pg_target_kl: 0.0
+      pg_rollback: 0.0
       # rejoin_diag (DIAGNOSTIC, uses gradients; REQUESTS R3): label = warm + diag_shrink (adam - warm) + diag_noise N(0, I)
       diag_shrink: 1.0
       diag_noise: 0.0

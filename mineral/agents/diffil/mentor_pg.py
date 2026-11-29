@@ -9,6 +9,11 @@ No teacher, no plan, no dynamics or inverse model, no simulator gradient. Every 
   4. advantages relative to the group of the same state (GRPO): (R - mean) / (std + eps);
   5. PPO (clipped ratio per step, the same advantage for the K steps of a rollout), pg_epochs over minibatches, plus a
      cloning term pg_bc x MSE on the Stage I pairs (the regression of MENTOR's Stage III is replaced by this update).
+Stability (third sweep: one round's update can wreck the policy, Ant terminal error 11 -> 186): gradient norm clipped
+to pg_grad_clip; the epochs stop once the KL to the round's starting policy (fixed sigma: ||mu - mu_old||^2 / 2 sigma^2,
+mean over the round's states) exceeds pg_target_kl; rollback: if the median terminal error at this round's states
+exceeds pg_rollback x the previous round's, the previous round's policy and optimiser are restored and the rollouts
+redone (0 disables each).
 Cost per round: pg_states x pg_group x K forward steps.
 """
 
@@ -34,6 +39,11 @@ class PolicyGradientTeacher(RejoinTeacher):
         self.sim = OneStep(spec, self.width, device, counter)
         self.gen = torch.Generator(device=device)
         self.gen.manual_seed(int(g('gf_seed', 0)))
+        self.grad_clip = float(g('pg_grad_clip', 0.0))
+        self.target_kl = float(g('pg_target_kl', 0.0))
+        self.rollback = float(g('pg_rollback', 0.0))
+        self.prev = None  # (policy state, optimiser state, err_q50) at the start of the previous update
+        self.n_rollbacks = 0
         self.visited = None
         self._stats = {}
         self.opt = None
@@ -73,11 +83,22 @@ class PolicyGradientTeacher(RejoinTeacher):
         top, jj = self.windows(x)
         traj, j = top[:, 0], jj[:, 0]
         policy.eval()
-        Y, Apre, yK = self._rollouts(policy, x)
         P = self.P
         tr_r, j_r = traj.repeat_interleave(P), j.repeat_interleave(P)
-        err = self.terminal_error(yK, tr_r, j_r)
-        err = torch.where(torch.isfinite(err), err, torch.full_like(err, 1e6))
+
+        def roll():
+            Y, Apre, yK = self._rollouts(policy, x)
+            err = self.terminal_error(yK, tr_r, j_r)
+            return Y, Apre, torch.where(torch.isfinite(err), err, torch.full_like(err, 1e6))
+
+        Y, Apre, err = roll()
+        rolled_back = False
+        if self.rollback > 0 and self.prev is not None and err.median().item() > self.rollback * self.prev[2]:
+            policy.load_state_dict(self.prev[0])
+            self.opt.load_state_dict(self.prev[1])
+            Y, Apre, err = roll()
+            rolled_back = True
+            self.n_rollbacks += 1
         R = -err.view(n, P)
         adv = ((R - R.mean(1, keepdim=True)) / (R.std(1, keepdim=True) + 1e-6)).reshape(-1)
         m, K, D = Y.shape
@@ -88,12 +109,25 @@ class PolicyGradientTeacher(RejoinTeacher):
         logp = lambda mu: -((Af_b - mu) ** 2).sum(-1) / (2 * self.sigma**2)
         if self.opt is None:
             self.opt = torch.optim.Adam(policy.parameters(), lr=self.lr)
+        if self.rollback > 0:
+            clone = lambda sd: {k: (v.clone() if torch.is_tensor(v) else v) for k, v in sd.items()}
+            opt_sd = self.opt.state_dict()
+            opt_sd = {'state': {k: clone(v) for k, v in opt_sd['state'].items()}, 'param_groups': opt_sd['param_groups']}
+            self.prev = (clone(policy.state_dict()), opt_sd, err.median().item())
         S_bc, A_bc = agent.data_s, agent.data_a
         policy.train()
         policy.fitting = True
         clipped, losses = [], []
         N = Yf.shape[0]
+        kl, epochs_done = 0.0, 0
         for _ in range(self.epochs):
+            if self.target_kl > 0 and epochs_done > 0:
+                with torch.no_grad():
+                    sub = torch.randperm(N, device=self.device, generator=self.gen)[:65536]
+                    kl = (((policy(Yf[sub]) - mu_old[sub]) ** 2).sum(-1) / (2 * self.sigma**2)).mean().item()
+                if kl > self.target_kl:
+                    break
+            epochs_done += 1
             perm = torch.randperm(N, device=self.device, generator=self.gen)
             for c0 in range(0, N, self.mb):
                 idx = perm[c0 : c0 + self.mb]
@@ -107,6 +141,8 @@ class PolicyGradientTeacher(RejoinTeacher):
                 loss = pg + self.bc * bc
                 self.opt.zero_grad(set_to_none=True)
                 loss.backward()
+                if self.grad_clip > 0:
+                    torch.nn.utils.clip_grad_norm_(policy.parameters(), self.grad_clip)
                 self.opt.step()
                 clipped.append(((ratio - 1).abs() > self.clip).float().mean().item())
                 losses.append((pg.item(), bc.item()))
@@ -114,7 +150,9 @@ class PolicyGradientTeacher(RejoinTeacher):
         policy.eval()
         self._stats = {'teacher/pg_err_q50': err.median().item(), 'teacher/pg_err_mean_group_best': (-R.max(1).values).median().item(),
                        'teacher/pg_adv_std': adv.std().item(), 'teacher/pg_clipfrac': sum(clipped) / max(1, len(clipped)),
-                       'teacher/pg_loss': losses[-1][0], 'teacher/pg_bc_loss': losses[-1][1], 'teacher/pg_states': n}
+                       'teacher/pg_loss': losses[-1][0], 'teacher/pg_bc_loss': losses[-1][1], 'teacher/pg_states': n,
+                       'teacher/pg_epochs_done': epochs_done, 'teacher/pg_kl_before_last_epoch': kl,
+                       'teacher/pg_rolled_back': float(rolled_back), 'teacher/pg_rollbacks_total': self.n_rollbacks}
         return losses[-1][1]
 
     def round_stats(self):

@@ -72,6 +72,11 @@ ARMS = {
                        for n, o in {'bc3_r120_g32': {'rounds': 120}, 'bc3_r60_g64': {'teacher.pg_group': 64},
                                     'bc10_r60_g32': {'teacher.pg_bc': 10.0},
                                     'bc3_r60_g32_s01': {'teacher.pg_sigma': 0.1}}.items()},
+                    # fourth sweep: the third sweep's 120-round Ant run collapsed at round 45 (one update); safeguards
+                    **{f'safe_{n}': {'teacher.pg_lr': 3e-4, 'teacher.pg_epochs': 2, 'teacher.pg_bc': 3.0, 'rounds': 120,
+                                     'teacher.pg_group': 32, 'teacher.pg_grad_clip': 1.0, 'teacher.pg_rollback': 1.5, **o}
+                       for n, o in {'kl05': {'teacher.pg_target_kl': 0.05}, 'kl02': {'teacher.pg_target_kl': 0.02},
+                                    'rb': {}, 'kl05_e4': {'teacher.pg_target_kl': 0.05, 'teacher.pg_epochs': 4}}.items()},
                     }.items()},
     'hsfwd': {'teacher.kind': 'hindsight', 'teacher.hs_form': 'forward', 'teacher.sample_n': 64,
               'teacher.sample_noise': 0.1},
