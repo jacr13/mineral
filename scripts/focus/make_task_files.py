@@ -198,6 +198,10 @@ F_ARMS['f_fix_noalign'] = dict(_N, imitation_loss_type='index', actor_bootstrap=
 # f_fix_demos<N>__anneal
 for _n in (1, 2, 4, 16):
     F_ARMS[f'f_fix_demos{_n}'] = dict(_N, actor_bootstrap='next_state', _n_trajs=_n)
+# Core ablations rerun on the main arm (Joao, 2026-11-29): f_fix_ab_<x>__anneal = f_ab_<x> with the fixed actor
+# bootstrap; with __anneal, the control is f_fix_ot__anneal (Table 2 on the main arm)
+for _ab in ('k1', 'noalign_k1', 'minus_c', 'critic_off', 'shac', 'cost_l2', 'statepairs', 'through_sinkhorn'):
+    F_ARMS[f'f_fix_ab_{_ab}'] = dict(F_ARMS[f'f_ab_{_ab}'], actor_bootstrap='next_state')
 F_ARMS['f_ab_kmin'] = dict(_N, loss_best_of_k_tau=0.001)
 F_ARMS['f_ab_kmean'] = dict(_N, loss_best_of_k_tau=100.0)
 # Sinkhorn entropy and iterations (Joao, 2026-11-25), FOCUS-OT is eps 0.1 / 60 iterations. Measured on demo windows
@@ -244,14 +248,15 @@ def budget_of(batch, task, arm):
 # x TM_MARGIN x FOCUS's hours / its own hours, rounded up to the 0.5 M evaluation grid, so its curve covers FOCUS's
 # training time with a margin; no other setting changes (max_agent_steps is only a stop condition for these methods,
 # REQUESTS R25 (4)).
+# HalfCheetah / CartPole added 29 Nov (Joao: complete the six-panel time row), same timing table and reference.
 TM_HOURS_3090 = {
-    'f_main_ot': (1.21, 1.29, 4.17, 3.66),
-    'bl_gaifo_tuned': (0.29, 0.32, 1.25, 1.16), 'bl_gail_tuned': (0.33, 0.32, 1.27, 1.10),
-    'bl_maad_tuned': (0.94, 1.13, 2.16, 2.17), 'bl_dac': (0.43, 0.40, 1.38, 1.23),
-    'bl_opolo': (0.44, 0.46, 1.46, 1.31), 'bl_pwil_tuned': (0.35, 0.36, 1.39, 1.16),
-    'bl_ild_tuned': (0.70, 0.79, 3.39, 3.21), 'bl_diffmimic': (0.15, 0.20, 1.94, 1.62),
+    'f_main_ot': (1.21, 1.29, 4.17, 3.66, 1.14, 0.35),
+    'bl_gaifo_tuned': (0.29, 0.32, 1.25, 1.16, 0.28, 0.09), 'bl_gail_tuned': (0.33, 0.32, 1.27, 1.10, 0.28, 0.09),
+    'bl_maad_tuned': (0.94, 1.13, 2.16, 2.17, 0.93, 0.37), 'bl_dac': (0.43, 0.40, 1.38, 1.23, 0.36, 0.12),
+    'bl_opolo': (0.44, 0.46, 1.46, 1.31, 0.43, 0.15), 'bl_pwil_tuned': (0.35, 0.36, 1.39, 1.16, 0.34, 0.12),
+    'bl_ild_tuned': (0.70, 0.79, 3.39, 3.21, 0.66, 0.12), 'bl_diffmimic': (0.15, 0.20, 1.94, 1.62, 0.17, 0.03),
 }
-TM_TASKS = ('hopper', 'ant', 'humanoid', 'snu_humanoid')
+TM_TASKS = ('hopper', 'ant', 'humanoid', 'snu_humanoid', 'cheetah', 'cartpoleswingup')
 TM_MARGIN = 1.3
 
 
