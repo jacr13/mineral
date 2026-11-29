@@ -79,6 +79,28 @@ mentor:
       cont_diag_jac: 0
       cont_reg: demo
       cont_resp_chunk: 2000
+      # dfes (Diffusion-ES: flow-matching plan prior + evolutionary search) and pg (policy gradient from resets): see
+      # mentor_dfes.py and mentor_pg.py
+      dfes_pop: 32
+      dfes_elites: 8
+      dfes_iters: 3
+      dfes_mut: 0.4
+      dfes_ode_steps: 10
+      dfes_fit_steps: 20000
+      dfes_round_steps: 2000
+      dfes_aug: 4
+      dfes_state_noise: 0.1
+      dfes_plan_noise: 0.1
+      dfes_max_data: 400000
+      pg_states: 0
+      pg_group: 16
+      pg_sigma: 0.2
+      pg_epochs: 4
+      pg_minibatch: 4096
+      pg_lr: 0.0003
+      pg_clip: 0.2
+      pg_bc: 1.0
+      pg_width: 8192
       # rejoin_diag (DIAGNOSTIC, uses gradients; REQUESTS R3): label = warm + diag_shrink (adam - warm) + diag_noise N(0, I)
       diag_shrink: 1.0
       diag_noise: 0.0

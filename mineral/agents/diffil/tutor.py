@@ -5,6 +5,8 @@ The agent is MENTOR itself (mentor.py, unchanged); this subclass only
     which include mentor_hit's): MENTOR.train is run with kind 'rejoin', and the teacher it assigns is replaced by the
     TUTOR teacher, built with the same arguments; any MENTOR kind runs MENTOR's own code path;
   - hands every round's learner rollout to teachers that learn from simulated segments (observe_rollout);
+  - teacher.kind=pg (mentor_pg, no labels): the round's regression is replaced by a policy-gradient update from resets
+    at the learner's states (label() returns a placeholder the gate drops, fit() calls the update);
   - teacher.kind=rewind (mentor_rewind, no teacher): the round's labels are rewound demonstration segments instead of
     teacher labels at learner states (label() is replaced; augment and the gate calibration must be off).
 Nothing in mentor.py or the MENTOR configuration is modified, so merges from mentor-wip stay clean.
@@ -58,8 +60,25 @@ class TUTOR(MENTOR):
             stats.update(self._teacher.round_stats())
         return stats
 
+    def fit(self, steps, lr, round_idx):
+        from .mentor_pg import PolicyGradientTeacher
+
+        if round_idx > 0 and isinstance(self._teacher, PolicyGradientTeacher):  # the round's update is the policy gradient
+            return self._teacher.update(self)
+        return super().fit(steps, lr, round_idx)
+
     def label(self, visited, n_batches=None):
+        from .mentor_pg import PolicyGradientTeacher
         from .mentor_rewind import RewindTeacher
+
+        if isinstance(self._teacher, PolicyGradientTeacher):
+            if n_batches is not None:
+                raise ValueError('teacher.kind=pg: set augment.replay_batches = augment.perturb_batches = 0 and gate.auto_noise = 0')
+            self._teacher.visited = visited
+            # no label: one placeholder row that the gate drops (cost inf), so MENTOR's bookkeeping runs unchanged
+            self.last_label_index = torch.zeros(0, dtype=torch.long, device=self.device)
+            self.last_label_k = torch.full((1,), -1, dtype=torch.long, device=self.device)
+            return visited[:1], visited.new_zeros(1, self.A_hat.shape[-1]), visited.new_full((1,), float('inf'))
 
         if not isinstance(self._teacher, RewindTeacher):
             return super().label(visited, n_batches)

@@ -551,6 +551,11 @@ def _register_late():
 
     GF_TEACHERS['cont'] = ContinuationTeacher  # continuation from the demonstration (R12)
     GF_TEACHERS['lmbrG'] = LMBroydenFromResponse  # LM-Broyden from the demonstration's response (R12 control b)
+    from .mentor_dfes import DiffusionESTeacher
+    from .mentor_pg import PolicyGradientTeacher
+
+    GF_TEACHERS['dfes'] = DiffusionESTeacher  # evolutionary search with a flow-matching plan prior
+    GF_TEACHERS['pg'] = PolicyGradientTeacher  # no labels: policy gradient from resets at the learner's states
 
 
 _register_late()

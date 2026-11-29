@@ -51,6 +51,15 @@ ARMS = {
     'rw_rounds': {'teacher.kind': 'rewind', 'teacher.rw_mode': 'rounds', 'augment.replay_batches': 0,
                   'augment.perturb_batches': 0, 'gate.auto_noise': 0.0},
     'clone': {'rounds': 0},
+    # no labels at learner states: GRPO-style policy gradient from resets (mentor_pg.py), 24 rounds; no augment, no
+    # gate calibration (both would call a teacher)
+    **{f'pg_{k}': {'teacher.kind': 'pg', 'rounds': 24, 'augment.replay_batches': 0, 'augment.perturb_batches': 0,
+                   'gate.auto_noise': 0.0, **v}
+       for k, v in {'lr1e4_e1_bc1': {'teacher.pg_lr': 1e-4, 'teacher.pg_epochs': 1, 'teacher.pg_bc': 1.0},
+                    'lr1e4_e1_bc10': {'teacher.pg_lr': 1e-4, 'teacher.pg_epochs': 1, 'teacher.pg_bc': 10.0},
+                    'lr3e4_e2_bc3': {'teacher.pg_lr': 3e-4, 'teacher.pg_epochs': 2, 'teacher.pg_bc': 3.0},
+                    'lr1e4_e1_bc1_s01': {'teacher.pg_lr': 1e-4, 'teacher.pg_epochs': 1, 'teacher.pg_bc': 1.0,
+                                         'teacher.pg_sigma': 0.1}}.items()},
     'hsfwd': {'teacher.kind': 'hindsight', 'teacher.hs_form': 'forward', 'teacher.sample_n': 64,
               'teacher.sample_noise': 0.1},
 }
