@@ -66,6 +66,12 @@ ARMS = {
                     'lr3e4_e2_bc3_r60_g32': {'teacher.pg_lr': 3e-4, 'teacher.pg_epochs': 2, 'teacher.pg_bc': 3.0,
                                              'rounds': 60, 'teacher.pg_group': 32},
                     'lr3e4_e2_bc1_r60': {'teacher.pg_lr': 3e-4, 'teacher.pg_epochs': 2, 'teacher.pg_bc': 1.0, 'rounds': 60},
+                    # third sweep (around the best second-sweep arm: lr 3e-4, 2 epochs, bc 3, group 32)
+                    **{f'lr3e4_e2_{n}': {'teacher.pg_lr': 3e-4, 'teacher.pg_epochs': 2, 'teacher.pg_bc': 3.0, 'rounds': 60,
+                                         'teacher.pg_group': 32, **o}
+                       for n, o in {'bc3_r120_g32': {'rounds': 120}, 'bc3_r60_g64': {'teacher.pg_group': 64},
+                                    'bc10_r60_g32': {'teacher.pg_bc': 10.0},
+                                    'bc3_r60_g32_s01': {'teacher.pg_sigma': 0.1}}.items()},
                     }.items()},
     'hsfwd': {'teacher.kind': 'hindsight', 'teacher.hs_form': 'forward', 'teacher.sample_n': 64,
               'teacher.sample_noise': 0.1},
