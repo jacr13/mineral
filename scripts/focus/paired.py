@@ -109,6 +109,12 @@ def main():
     for bl in BASELINES:
         for t in TASKS6:
             comps.append(('mainvsbaseline', t, M, bl, main_.get((t, M)), main_.get((t, bl))))
+    for t in TASKS6:  # the bootstrap fix alone (no schedule change) against the arm as run (R26)
+        comps.append(('fixvsasrun', t, 'f_fix_ot', 'f_main_ot', main_.get((t, 'f_fix_ot')), main_.get((t, 'f_main_ot'))))
+    for bl in BASELINES:  # one demonstration (main arm) against the baselines with 8 (R26; as demos1vsbaseline)
+        for t in TASKS4:
+            comps.append(('maindemos1vsbaseline', t, 'f_fix_demos1__anneal', bl, main_.get((t, 'f_fix_demos1__anneal')),
+                          main_.get((t, bl))))
     for (t, arm) in sorted(main_):
         if arm.startswith(('f_fix_dtw__anneal__n', 'f_fix_noalign__anneal__n')):  # alignment under the same noise
             ref = M + '__n' + arm.split('__n')[1]
