@@ -70,6 +70,15 @@ mentor:
       rw_replay_copies: 6
       rw_replay_noise: 0.2
       rw_chunk: 2000
+      # cont (continuation from the demonstration, REQUESTS R12) and lmbrG (LM-Broyden from its response): see mentor_cont.py
+      cont_stages: 8
+      cont_corrections: 1
+      cont_retries: 2
+      cont_floor: 0.25
+      cont_gate: ${..gate.tau}
+      cont_diag_jac: 0
+      cont_reg: demo
+      cont_resp_chunk: 2000
       # rejoin_diag (DIAGNOSTIC, uses gradients; REQUESTS R3): label = warm + diag_shrink (adam - warm) + diag_noise N(0, I)
       diag_shrink: 1.0
       diag_noise: 0.0

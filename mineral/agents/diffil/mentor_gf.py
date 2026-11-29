@@ -547,6 +547,10 @@ def _register_late():
     from .mentor_rewind import RewindTeacher
 
     GF_TEACHERS['rewind'] = RewindTeacher  # no teacher: labels from rewound and replayed demonstration segments
+    from .mentor_cont import ContinuationTeacher, LMBroydenFromResponse
+
+    GF_TEACHERS['cont'] = ContinuationTeacher  # continuation from the demonstration (R12)
+    GF_TEACHERS['lmbrG'] = LMBroydenFromResponse  # LM-Broyden from the demonstration's response (R12 control b)
 
 
 _register_late()
