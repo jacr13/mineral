@@ -23,6 +23,7 @@ Macros: \\fv{paired:<set>:<task>:<arm>:<ref>:<field>} with field diff, lo, hi, w
 import csv
 import os
 import sys
+import zlib
 
 import numpy as np
 
@@ -97,14 +98,39 @@ def main():
             comps.append(('zeroorder', t, arm, 'f_main_ot', zo.get((t, arm)), zo.get((t, 'f_main_ot'))))
     for t in TASKS6:  # R3: same configuration and seeds, run twice (p4zo control vs p3main control)
         comps.append(('rerun', t, 'f_main_ot@p4zo', 'f_main_ot@p3main', zo.get((t, 'f_main_ot')), main_.get((t, 'f_main_ot'))))
+    # The main arm since 28 Nov (Joao): fixed actor bootstrap + annealed schedule. The f_main_ot sets above stay (as
+    # run); appended after them so their bootstrap seeds (the list index) are unchanged. These are the same comparisons with the main arm, plus its noise and few-demonstration studies.
+    M = 'f_fix_ot__anneal'
+    for t in TASKS6:
+        comps.append(('mainvsasrun', t, M, 'f_main_ot', main_.get((t, M)), main_.get((t, 'f_main_ot'))))
+    for arm in ('f_fix_dtw__anneal', 'f_fix_noalign__anneal'):
+        for t in TASKS6:
+            comps.append(('mainvariant', t, arm, M, main_.get((t, arm)), main_.get((t, M))))
+    for bl in BASELINES:
+        for t in TASKS6:
+            comps.append(('mainvsbaseline', t, M, bl, main_.get((t, M)), main_.get((t, bl))))
+    for (t, arm) in sorted(main_):
+        if arm.startswith(('f_fix_dtw__anneal__n', 'f_fix_noalign__anneal__n')):  # alignment under the same noise
+            ref = M + '__n' + arm.split('__n')[1]
+            comps.append(('noisealign', t, arm, ref, main_.get((t, arm)), main_.get((t, ref))))
+    for n in (1, 2, 4, 16):
+        for t in TASKS4:
+            arm = f'f_fix_demos{n}__anneal'
+            comps.append(('mainfewdemo', t, arm, M, main_.get((t, arm)), main_.get((t, M))))
+    for n in (1, 16):
+        for bl in ('bl_lwail', 'bl_opolo', 'bl_ild_tuned'):
+            for t in TASKS4:
+                arm = f'f_fix_demos{n}__anneal'
+                comps.append(('fewdemovsbaseline', t, arm, f'{bl}__d{n}', main_.get((t, arm)),
+                              main_.get((t, f'{bl}__d{n}'))))
 
     vals, md, tex = {}, [], []
     cur = None
     for i, (st, t, arm, ref, xa, xb) in enumerate(comps):
         if not xa or not xb or len(set(xa) & set(xb)) < 10:
             continue
-        p = paired(xa, xb, seed=i)
         key = f'paired:{st}:{t}:{arm}:{ref}'
+        p = paired(xa, xb, seed=zlib.crc32(key.encode()))  # seeded by the comparison, not its list position
         for f, v in p.items():
             vals[f'{key}:{f}'] = f'{v:+.3f}' if f in ('diff', 'lo', 'hi') else str(v)
         if st != cur:
@@ -118,7 +144,8 @@ def main():
 
     md += ['', '### Aggregate: IQM over task x seed, stratified bootstrap 95 % CI', '',
            '| Method | six tasks | Ant + Humanoid + SNU |', '|:-|-:|-:|']
-    for arm in ['f_main_ot', 'f_main_dtw', 'f_main_noalign'] + BASELINES:
+    for arm in ['f_main_ot', 'f_main_dtw', 'f_main_noalign', 'f_fix_ot__anneal', 'f_fix_dtw__anneal',
+                'f_fix_noalign__anneal'] + BASELINES:
         cells = []
         for name, tasks in (('all6', TASKS6), ('hard3', HARD)):
             g = aggregate(main_, arm, tasks)
