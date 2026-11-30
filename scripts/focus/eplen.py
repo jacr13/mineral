@@ -28,6 +28,9 @@ import table  # noqa: E402
 FULL = 1000  # episode length of every DFlex task here (Hopper, Ant, Humanoid, SNU Humanoid, HalfCheetah)
 CELLS = [(t, 'f_ab_rew_neg') for t in ('hopper', 'ant', 'humanoid', 'snu_humanoid')] + [
     ('ant', 'f_main_ot'), ('cheetah', 'f_main_ot'), ('humanoid', 'f_ab_demos1')]
+# R27 (3), 30 Nov: the main arm on the five DFlex tasks and its few-demonstration arms on the four tasks of that study
+CELLS += [(t, 'f_fix_ot__anneal') for t in ('hopper', 'ant', 'humanoid', 'snu_humanoid', 'cheetah')] + [
+    (t, f'f_fix_demos{n}__anneal') for n in (1, 2, 4, 16) for t in ('hopper', 'ant', 'humanoid', 'snu_humanoid')]
 CACHE = os.path.join(table.DATA, 'eplen_p3main.tsv')
 COLS = ['run_id', 'task', 'arm', 'seed', 'episodes', 'mean_len', 'full']
 
