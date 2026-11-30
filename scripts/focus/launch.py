@@ -74,6 +74,11 @@ PACK = {'cartpoleswingup': (0.3, 1.0, 1.5), 'hopper': (0.3, 2.5, 1.5), 'cheetah'
 # Time-matched baselines (<baseline>__tm, R25) on Humanoid / SNU: no backpropagation through the simulator, so they are
 # packed two per GPU; their runs are long (up to ~7 h training alone), so launch them --resumable (Joao 2026-11-28).
 PACK_TM = {'humanoid': (0.5, 8.0, 3.0), 'snu_humanoid': (0.5, 8.0, 3.0)}
+# FOCUS arms (f_*) on these tasks: expected hours when packed, from the measured member times of the finished packed
+# FOCUS runs (30 Nov 2026: Hopper median 1.46 h, max 2.15 h, n=469; Ant 1.49 / 2.08, n=427; HalfCheetah 1.35 / 1.38).
+# The supervisor assigns a run only if 1.3 x this plus its margins fits the pilot's time left, so 2.0 h covers the
+# longest measured run (2.6 h) and lets pilots in their last ~3.5 h take FOCUS runs. Baselines keep PACK (LWAIL Ant 3 h).
+PACK_FOCUS_HOURS = {'hopper': 2.0, 'ant': 2.0, 'cheetah': 2.0}
 
 
 def main():
@@ -157,6 +162,8 @@ def main():
             if task in PACK_TM and arm.endswith('__tm') and not args.resumable:
                 raise SystemExit(f'{task}:{arm}: long packed runs need --resumable')
             share, hours, mem_gb = spec
+            if arm.startswith('f_') and task in PACK_FOCUS_HOURS and not arm.endswith('__tm'):
+                hours = PACK_FOCUS_HOURS[task]
             cmd += ['--packable', '--gpu_share', str(share), '--gpu_mem_gb', str(mem_gb),
                     '--expected_seconds', str(int(hours * 3600))]
         if args.resumable:
