@@ -218,6 +218,14 @@ FIX_AB_REST = ('k2', 'k4', 'k16', 'kmin', 'kmean', 'uot_rho0.3', 'uot_rho1', 'uo
                'score_function', 'score_function_lr2e-4', 'dtw_subseq', 'ent_sapo', 'feat64')
 for _ab in FIX_AB_REST:
     F_ARMS[f'f_fix_ab_{_ab}'] = dict(F_ARMS[f'f_ab_{_ab}'], actor_bootstrap='next_state')
+# Expert-review controls on the main arm (R32, Joao 2026-11-30: items 1 and 3).
+# (1) survival: the same actor-critic on a constant reward r_t = 1 (the demonstrations do not enter the reward; the
+#     actor loss is the return alone)
+F_ARMS['f_fix_ab_alive'] = dict(_N, actor_bootstrap='next_state', critic_reward_mapping='constant',
+                                critic_reward_constant=1.0)
+# (3) ILD's pooled two-sided nearest-neighbour cost per step in place of segments + coupling (chamfer_loss.
+#     ChamferPooledPerStep); unscaled: on demonstration windows its per-step median is 1.1-2x the cosine OT cost's
+F_ARMS['f_fix_ab_cost_chamfer'] = dict(_N, actor_bootstrap='next_state', imitation_loss_type='chamfer_pooled')
 # ordering test (p5order): positions-only matching; f_main_ot (all features) is the control
 F_ARMS['f_pos_ot'] = dict(_N, _positions=True)
 F_ARMS['f_pos_dtw'] = dict(_N, _positions=True, imitation_loss_type='softdtw')

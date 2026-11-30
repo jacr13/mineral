@@ -145,6 +145,13 @@ class FOCUS(SHAC):
             cfg = dict(self.focus_config)
             cfg["imitation_loss_type"] = self.imitation_loss_type
             self.loss_fn = build_focus_loss(cfg, self.horizon_len, obs_dim, self.device)
+        elif self.imitation_loss_type == "chamfer_pooled":  # ILD's pooled Chamfer cost per step (R32 (3))
+            from .chamfer_loss import ChamferPooledPerStep
+
+            self.loss_fn = ChamferPooledPerStep(
+                alpha=float(self.focus_config.get("loss_chamfer_alpha", 1.0)),
+                scale=float(self.focus_config.get("loss_chamfer_scale", 1.0)),
+            )
         elif self.imitation_loss_type == "chamfer":
             from .chamfer_loss import ChamferImitationLoss
 
@@ -672,6 +679,10 @@ class FOCUS(SHAC):
         return self._plan_heatmap_plt
 
     def _build_pseudo_rewards(self, per_step_costs: torch.Tensor) -> torch.Tensor:
+        if self.critic_reward_mapping == "constant":
+            # survival control (R32 (1)): r_t = critic_reward_constant for every step, whatever the cost; no shaping,
+            # normalisation or scale, so the demonstrations do not enter the reward
+            return torch.full_like(per_step_costs, float(self.focus_config.get("critic_reward_constant", 1.0))).detach()
         if self.critic_reward_mapping == "neg":
             rewards = -per_step_costs
         elif self.critic_reward_mapping == "exp":

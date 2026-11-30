@@ -1,3 +1,4 @@
+import torch
 import torch.nn as nn
 
 
@@ -56,3 +57,37 @@ class ChamferImitationLoss(nn.Module):
         }
 
         return loss, info
+
+
+class ChamferPooledPerStep(nn.Module):
+    """ILD's pooled two-sided nearest-neighbour (Chamfer) cost as a per-step FOCUS cost (R32 (3), 2026-11-30).
+
+    sim_f: [B, T, d] agent windows; exp_f: [N, L, d] demonstrations, pooled into one set of M = N * L states (as ILD).
+    Ground cost: squared Euclidean distance per dimension (mean over d), as ILD's squared distances on normalised
+    states. For each env b, independently:
+      deviation_t = min_j D(x_t, y_j)                        (each agent step to its nearest demo state)
+      coverage_j  = min_t D(x_t, y_j)                        (each demo state to its nearest agent step)
+      cost_t = scale * (deviation_t + alpha * (T / M) * sum_{j: argmin_t D(x_t, y_j) = t} coverage_j)
+    so that the mean of cost_t over the window is scale * (mean deviation + alpha * mean coverage), ILD's loss for
+    this window. Differentiable (the min / argmin are taken as fixed assignments, as ILD). No segments, no coupling.
+    """
+
+    def __init__(self, alpha=1.0, scale=1.0, chunk=8):
+        super().__init__()
+        self.alpha, self.scale, self.chunk = float(alpha), float(scale), int(chunk)
+
+    def forward(self, sim_f, exp_f, **kwargs):
+        B, T, d = sim_f.shape
+        Y = exp_f.reshape(-1, exp_f.shape[-1])
+        Y = Y[torch.isfinite(Y).all(-1)]
+        M = Y.shape[0]
+        costs = []
+        for b0 in range(0, B, self.chunk):  # chunks of envs: [chunk, T, M] distances at a time
+            X = sim_f[b0:b0 + self.chunk]
+            D = torch.cdist(X, Y.unsqueeze(0).expand(X.shape[0], -1, -1)).pow(2) / d  # [c, T, M]
+            dev = D.min(dim=2).values  # [c, T]
+            cov, arg = D.min(dim=1)  # [c, M]
+            cov_t = torch.zeros_like(dev).scatter_add_(1, arg, cov) * (T / M)
+            costs.append(self.scale * (dev + self.alpha * cov_t))
+        per_step = torch.cat(costs)
+        return per_step.mean(), {"per_step_costs": per_step}
