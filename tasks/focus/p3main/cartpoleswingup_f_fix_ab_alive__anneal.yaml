@@ -37,7 +37,6 @@ agent:
     actor_grad_estimator: pathwise
     backbone_entropy: none
     actor_bootstrap: next_state
-    critic_reward_constant: 1.0
   network:
     actor_kwargs:
       mlp_kwargs:

@@ -221,8 +221,8 @@ for _ab in FIX_AB_REST:
 # Expert-review controls on the main arm (R32, Joao 2026-11-30: items 1 and 3).
 # (1) survival: the same actor-critic on a constant reward r_t = 1 (the demonstrations do not enter the reward; the
 #     actor loss is the return alone)
-F_ARMS['f_fix_ab_alive'] = dict(_N, actor_bootstrap='next_state', critic_reward_mapping='constant',
-                                critic_reward_constant=1.0)
+# (critic_reward_constant is not set: the config schema does not know the key; the code's default is 1.0)
+F_ARMS['f_fix_ab_alive'] = dict(_N, actor_bootstrap='next_state', critic_reward_mapping='constant')
 # (3) ILD's pooled two-sided nearest-neighbour cost per step in place of segments + coupling (chamfer_loss.
 #     ChamferPooledPerStep); unscaled: on demonstration windows its per-step median is 1.1-2x the cosine OT cost's
 F_ARMS['f_fix_ab_cost_chamfer'] = dict(_N, actor_bootstrap='next_state', imitation_loss_type='chamfer_pooled')
