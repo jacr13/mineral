@@ -248,3 +248,17 @@ p6diag:
   seeds: reported
   tasks: [humanoid]
   arms: [f_fix_ot]
+
+# The other 23 ablations on the main arm (Joao 2026-11-30: same variant everywhere), first 5 reported seeds; control
+# f_fix_ot__anneal of p3main on the same seeds (paired.py set mainablation5)
+p7ablate:
+  seeds: reported
+  n_seeds: 5
+  tasks: [hopper, ant, humanoid, snu_humanoid]
+  arms: [f_fix_ab_k2__anneal, f_fix_ab_k4__anneal, f_fix_ab_k16__anneal, f_fix_ab_kmin__anneal,
+         f_fix_ab_kmean__anneal, f_fix_ab_uot_rho0.3__anneal, f_fix_ab_uot_rho1__anneal,
+         f_fix_ab_uot_rho3__anneal, f_fix_ab_uot_rho10__anneal, f_fix_ab_uot_rho100__anneal,
+         f_fix_ab_eps0.03__anneal, f_fix_ab_eps0.3__anneal, f_fix_ab_eps1__anneal, f_fix_ab_iters20__anneal,
+         f_fix_ab_iters200__anneal, f_fix_ab_eps0.03_iters200__anneal, f_fix_ab_rew_neg__anneal,
+         f_fix_ab_rew_exp__anneal, f_fix_ab_score_function__anneal, f_fix_ab_score_function_lr2e-4__anneal,
+         f_fix_ab_dtw_subseq__anneal, f_fix_ab_ent_sapo__anneal, f_fix_ab_feat64__anneal]

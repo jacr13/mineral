@@ -212,6 +212,12 @@ for _eps in (0.03, 0.3, 1.0):
 for _it in (20, 200):
     F_ARMS[f'f_ab_iters{_it}'] = dict(_N, loss_ot_iters=_it)
 F_ARMS['f_ab_eps0.03_iters200'] = dict(_N, loss_ot_eps=0.03, loss_ot_iters=200)
+# The other 23 ablations on the main arm too (Joao, 2026-11-30: same variant everywhere; 5 seeds, batch p7ablate)
+FIX_AB_REST = ('k2', 'k4', 'k16', 'kmin', 'kmean', 'uot_rho0.3', 'uot_rho1', 'uot_rho3', 'uot_rho10', 'uot_rho100',
+               'eps0.03', 'eps0.3', 'eps1', 'iters20', 'iters200', 'eps0.03_iters200', 'rew_neg', 'rew_exp',
+               'score_function', 'score_function_lr2e-4', 'dtw_subseq', 'ent_sapo', 'feat64')
+for _ab in FIX_AB_REST:
+    F_ARMS[f'f_fix_ab_{_ab}'] = dict(F_ARMS[f'f_ab_{_ab}'], actor_bootstrap='next_state')
 # ordering test (p5order): positions-only matching; f_main_ot (all features) is the control
 F_ARMS['f_pos_ot'] = dict(_N, _positions=True)
 F_ARMS['f_pos_dtw'] = dict(_N, _positions=True, imitation_loss_type='softdtw')
