@@ -453,6 +453,8 @@ def _replace_demo_file(obj, demo, noisy):
 def arm_task_file(batch, task, arm):
     """Task file of any arm name: suffixes compose from the right (e.g. f_fix_ot__anneal__n0.6 = the noisy copy of the
     annealed f_fix_ot)."""
+    if arm.endswith('__noterm'):
+        return noterm_task_file(batch, task, arm)
     if arm.endswith('__anneal'):
         return anneal_task_file(batch, task, arm)
     if re.search(r'__n[0-9.]+$', arm):
@@ -462,6 +464,21 @@ def arm_task_file(batch, task, arm):
     if arm.endswith('__tm'):
         return tm_task_file(batch, task, arm)
     return baseline_task_file(batch, task, arm) if arm.startswith('bl_') else task_file(batch, task, arm)
+
+
+def noterm_task_file(batch, task, arm):
+    """<arm>__noterm: the arm trained without early termination (R32 (2), Joao 2026-11-30, option b): every training
+    episode runs its full length (the key OOPS uses, +early_termination: false; the humanoids get the wrapper's
+    fixed-horizon variant). Evaluation keeps the task's standard rule: the protocol rebuilds its environment with the
+    standard settings and removes this key (agent._protocol_get_env), so scores stay comparable to the expert's
+    reference return."""
+    base = arm[: -len('__noterm')]
+    body = arm_task_file(batch, task, base)
+    env = body['task']['env']
+    env.pop('early_termination', None)
+    env['+early_termination'] = False
+    body['logdir'] = f'workdir/focus-{batch}-{task}-{arm}/$(date +%Y%m%d-%H%M%S.%2N)'
+    return body
 
 
 def anneal_task_file(batch, task, arm):
