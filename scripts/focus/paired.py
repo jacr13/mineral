@@ -7,7 +7,8 @@ Writes results/tables/paired.{md,tex} and paired_values.tex (writer requests R2,
 Paired difference: for an arm A and a reference B on one task, d_s = score_A(s) - score_B(s) over the seeds s both
 have (normally the 10 reported seeds); reported as mean d with a 95 % bootstrap interval (10 000 resamples of seeds),
 the number of seeds where A > B, and a flag when the interval excludes 0. Scores are table.norm (the expert's
-128-episode mean). Cells with fewer than 10 paired seeds are skipped, never printed.
+128-episode mean). Cells with fewer than 10 paired seeds (5 for mainablation5, the 5-seed batch p7ablate) are skipped,
+never printed.
 
 Sets (R2): every ablation arm vs f_main_ot (4 tasks); f_main_dtw, f_main_noalign vs f_main_ot (6 tasks); f_main_ot
 vs every baseline (6 tasks); f_ab_demos1 vs every baseline (4 tasks); every noisy arm vs its clean control;
@@ -41,6 +42,7 @@ HARD = ['ant', 'humanoid', 'snu_humanoid']
 BASELINES = ['bl_gaifo_tuned', 'bl_maad_tuned', 'bl_dac', 'bl_opolo', 'bl_pwil_tuned', 'bl_lwail', 'bl_oops_tuned',
              'bl_ild_tuned', 'bl_diffmimic', 'bl_bco', 'bl_gail_tuned', 'bl_bc']
 NB = 10_000
+MIN_N = {'mainablation5': 5}  # paired seeds a cell needs (10 otherwise)
 
 
 def load(batch):
@@ -142,10 +144,16 @@ def main():
     for t in TASKS6:
         comps.append(('mainrerun', t, f'{M}@p6rerun', f'{M}@p3main', rr.get((t, M)), main_.get((t, M))))
 
+    # The other 23 ablations on the main arm (Joao 2026-11-30), first 5 reported seeds (batch p7ablate): each against
+    # the main arm of p3main on the same 5 seeds; the only set with 5 paired seeds instead of 10 (MIN_N)
+    ab5 = load('p7ablate') if os.path.exists(os.path.join(table.DATA, 'snapshot_p7ablate.tsv')) else {}
+    for (t, arm) in sorted(ab5):
+        comps.append(('mainablation5', t, arm, M, ab5.get((t, arm)), main_.get((t, M))))
+
     vals, md, tex = {}, [], []
     cur = None
     for i, (st, t, arm, ref, xa, xb) in enumerate(comps):
-        if not xa or not xb or len(set(xa) & set(xb)) < 10:
+        if not xa or not xb or len(set(xa) & set(xb)) < MIN_N.get(st, 10):
             continue
         key = f'paired:{st}:{t}:{arm}:{ref}'
         p = paired(xa, xb, seed=zlib.crc32(key.encode()))  # seeded by the comparison, not its list position
