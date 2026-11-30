@@ -13,6 +13,9 @@ Sets (R2): every ablation arm vs f_main_ot (4 tasks); f_main_dtw, f_main_noalign
 vs every baseline (6 tasks); f_ab_demos1 vs every baseline (4 tasks); every noisy arm vs its clean control;
 f_zo_ppo, f_zo_sac vs the p4zo control. R3: the p4zo control vs the p3main control (same configuration and seeds,
 other run / GPU), the noise floor of "the same configuration run twice".
+Since 29 Nov: the main arm f_fix_ot__anneal against the arm as run, its variants, the baselines, its noise and
+few-demonstration arms; mainablation (f_fix_ab_<x>__anneal vs the main arm, 4 tasks) and mainrerun (the main arm in
+p6rerun vs p3main, 6 tasks; reads snapshot_p6rerun.tsv when it exists).
 
 Aggregate (R6): IQM over task x seed per method, with a stratified bootstrap interval (seeds resampled within each
 task, 10 000 times), over the six tasks and over Ant + Humanoid + SNU.
@@ -129,6 +132,15 @@ def main():
                 arm = f'f_fix_demos{n}__anneal'
                 comps.append(('fewdemovsbaseline', t, arm, f'{bl}__d{n}', main_.get((t, arm)),
                               main_.get((t, f'{bl}__d{n}'))))
+
+    # Core ablations rerun on the main arm (Joao 2026-11-29): each against the main arm, same seeds (Table 2 on the main
+    # arm); and the main arm run twice (p6rerun vs p3main: same configuration, seeds and commit), its rerun noise floor.
+    for arm in sorted({a for _, a in main_ if a.startswith('f_fix_ab_') and a.endswith('__anneal')}):
+        for t in TASKS4:
+            comps.append(('mainablation', t, arm, M, main_.get((t, arm)), main_.get((t, M))))
+    rr = load('p6rerun') if os.path.exists(os.path.join(table.DATA, 'snapshot_p6rerun.tsv')) else {}
+    for t in TASKS6:
+        comps.append(('mainrerun', t, f'{M}@p6rerun', f'{M}@p3main', rr.get((t, M)), main_.get((t, M))))
 
     vals, md, tex = {}, [], []
     cur = None
