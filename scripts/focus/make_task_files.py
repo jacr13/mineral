@@ -362,6 +362,10 @@ BASELINES = {
         # as in its paper: whole episodes, gradient truncated every 10 (or 32) steps; both rollouts counted
         'paper': {'agent.ild.mode': 'paper', 'agent.ild.count_all_sim_steps': True},
         'paper_t32': {'agent.ild.mode': 'paper', 'agent.ild.count_all_sim_steps': True, 'agent.ild.trunc_len': 32},
+        # as published including its first stage (R31, Joao 2026-11-30): the policy is first cloned on the expert's
+        # actions of the same 8 demonstrations (ILD Alg. 1; 1000 full-batch Adam iterations at ILD's learning rate, as
+        # its code), then trained as 'paper'. A reference row with expert actions (like BC, GAIL), never under test.
+        'bc': {'agent.ild.mode': 'paper', 'agent.ild.count_all_sim_steps': True, 'agent.ild.bootstrap': 'expert'},
         # the earlier window variant: SHAC-style 32-step windows (FOCUS's horizon), SAPO or SHAC base
         'win_sapo': {'_src': 'ild', 'agent.name': 'ILD/DFlexAntSAPO', 'agent.ild.mode': 'window'},
         'win_shac': {'_src': 'ild', 'agent.name': 'ILD/DFlexAntSHAC', 'agent.ild.mode': 'window'},

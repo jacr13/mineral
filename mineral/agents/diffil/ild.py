@@ -336,7 +336,8 @@ class ILD(SHAC):
     # gradient clip max_grad_norm. The paper also applies tanh to the final loss; it is left out (ild.loss_tanh: false),
     # since it saturates and stops the gradient. The paper first clones the expert's actions for 1000 iterations;
     # observation-only demos have no actions, so bootstrap: stage1 clones MENTOR's Stage I recovered actions instead
-    # (bootstrap: none = no cloning).
+    # (bootstrap: none = no cloning). bootstrap: expert clones the demonstrations' own actions, as the paper does
+    # (a reference row with expert actions, like BC and GAIL; never a method under test).
     #
     # Memory: a 1000-step DFlex episode does not fit on the tape. Because the gradient is cut every trunc_len steps
     # and, once the nearest-neighbour assignments are fixed, the loss is a sum of per-state terms, the gradient is
@@ -390,9 +391,12 @@ class ILD(SHAC):
         mode = str(self.ild_config.get("bootstrap", "none"))
         if mode == "none":
             return 0
-        if mode != "stage1":
-            raise ValueError(f"ild.bootstrap must be none or stage1, not {mode!r}")
-        a_hat, sim_steps = self._stage1_actions()
+        if mode == "stage1":
+            a_hat, sim_steps = self._stage1_actions()
+        elif mode == "expert":  # the expert's recorded actions (no simulator steps)
+            a_hat, sim_steps = self.demos["act"][self.demo_valid].to(self.device).float(), 0
+        else:
+            raise ValueError(f"ild.bootstrap must be none, stage1 or expert, not {mode!r}")
         obs = {k: v[self.demo_valid] for k, v in self.demos["obs"].items()}
         if self.obs_rms is not None:
             with torch.no_grad():
