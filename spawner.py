@@ -337,10 +337,10 @@ def _generate_sweep_configs(base_config, sweep_spec, mode, max_variants):
     return variants
 
 
-def _command_from_overrides(overrides):
+def _command_from_overrides(overrides, entry="python -m mineral.scripts.run"):
     if not overrides:
-        return "uv run --locked python -m mineral.scripts.run"
-    lines = ["uv run --locked python -m mineral.scripts.run \\"]
+        return f"uv run --locked {entry}"
+    lines = [f"uv run --locked {entry} \\"]
     for index, override in enumerate(overrides):
         suffix = " \\" if index < len(overrides) - 1 else ""
         lines.append(f"{override}{suffix}")
@@ -697,7 +697,7 @@ def run(args):
                 overrides = [shlex.quote(value) for value in _build_overrides(effective_config, 'local', indent='')]
             else:
                 overrides = _build_overrides(effective_config, args.deployment)
-            command = _command_from_overrides(overrides)
+            command = _command_from_overrides(overrides, effective_args.entry)
 
             if effective_args.uv_update:
                 command = f"uv sync --upgrade && {command}"
@@ -859,6 +859,13 @@ if __name__ == "__main__":
         default="apptainer",
         help="supervisor runs with --docker: apptainer exec under srun (Slurm clusters) or docker run in plain bash "
         "(pilot hosts such as the pc; --docker_image is then a Docker image name that must exist on that machine)",
+    )
+    parser.add_argument(
+        "--entry",
+        type=str,
+        default="python -m mineral.scripts.run",
+        help="the program the job runs with the task's key=value overrides (default: mineral's run script), e.g. "
+        "'python scripts/focus/dns_replay.py'",
     )
     parser.add_argument(
         "--docker_args",

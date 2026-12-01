@@ -1,0 +1,9 @@
+# Replay of run bfbd82c7 (kit8_f_fix_ot__anneal, seed 10, 20M steps): tracking-reward terms per step, deterministic and
+# sampled-action episodes, for the pre-drop best checkpoint and the final one. Entry: scripts/focus/dns_replay.py
+# (spawner --entry). replay_in is attached (the run's resolved_config.yaml and two checkpoints, no clip data).
+run_dir: replay_in
+ckpts: [ckpt/best_rewards135.51.pth, ckpt/final.pth]
+episodes: 64
+task:
+  env:
+    refs: diffneusim_clips/KIT_8_WalkingStraightForwards09_poses.npz
