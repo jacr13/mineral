@@ -1,0 +1,4 @@
+# Replay of run e1cfbaae (kit8, time-anchored OT sigma 48 + time observation, seed 10, 20M steps). See replay_bfbd82c7.yaml.
+run_dir: replay_in
+ckpts: [ckpt/best_rewards94.97.pth, ckpt/final.pth]
+episodes: 64
