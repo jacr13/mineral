@@ -568,13 +568,16 @@ class RejoinTeacher:
         # plan states within early_stop_tau demo steps of consecutive states of one demo. A demo step is the median
         # distance between consecutive demo states (teacher metric). 'off': the K-step teacher.
         self.early = str(cfg.get('early_stop', 'off'))
-        if self.early not in ('off', 'state', 'segment'):
-            raise ValueError(f"teacher.early_stop must be off, state or segment, not {self.early!r}")
+        # 'window': the plan state at step k is within early_stop_tau demo steps of its own target demo at the same
+        # time (s_{j+k} of the screened window, +-1 step); the target is then that demo state (same demo, same phase)
+        if self.early not in ('off', 'state', 'segment', 'window'):
+            raise ValueError(f"teacher.early_stop must be off, state, segment or window, not {self.early!r}")
         if self.early != 'off' and not self.screen:
             raise ValueError('teacher.early_stop needs teacher.screen')
         self.early_tau = float(cfg.get('early_stop_tau', 2.0))
         self.early_m = int(cfg.get('early_stop_m', 3))
         self.early_after = int(cfg.get('early_stop_after', 1))
+        self.early_min = max(1, int(cfg.get('early_stop_min', 1)))  # never stop before this step
         step_ok = valid[:, 1:] & valid[:, :-1]
         self.demo_step = float((((S[:, 1:] - S[:, :-1]) * self.w).norm(dim=-1))[step_ok].median())
         self.early_stats = []  # (share of states stopped early, mean horizon) per labelled batch (reset by the agent)
@@ -772,17 +775,36 @@ class RejoinTeacher:
         return tuple(torch.cat(z) for z in zip(*out))
 
     @torch.no_grad()
-    def early_stop_points(self, x, plan):
-        """First step k in 1 .. K - 1 at which the replayed plan is back on expert data (0 = none), and the demo
-        state reached there (n, D)."""
+    def early_stop_points(self, x, plan, traj=None, jj=None):
+        """First step k in early_stop_min .. K - 1 at which the replayed plan is back on expert data (0 = none),
+        and the demo state reached there (n, D)."""
         n, K, D = x.shape[0], plan.shape[1], self.D
         ys, y = [], x
         for k in range(K):
             y = self.sim_one(y, plan[:, k], grad=False)
             ys.append(y)
         Y = torch.stack(ys, 1)  # states after steps 1 .. K
-        dist, nn, tt = (z.view(n, K) for z in self.nearest_demo(Y.reshape(-1, D)))
         tau = self.early_tau * self.demo_step
+        ar = torch.arange(n, device=self.device)
+        if self.early == 'window':  # own target demo, same time: S1[traj, j + k - 1] = s_{j+k}, within +-1 step
+            last = (self.lengths[traj] - 1)[:, None]
+            base = jj[:, None] + torch.arange(K, device=self.device)[None]  # step k (1-based) -> index j + k - 1
+            best_d, best_i = None, None
+            for off in (-1, 0, 1):
+                i = (base + off).clamp(min=0).minimum(last)
+                d = ((Y - self.S1[traj[:, None], i]) * self.w).norm(dim=-1)
+                if best_d is None:
+                    best_d, best_i = d, i
+                else:
+                    better = d < best_d
+                    best_d, best_i = torch.where(better, d, best_d), torch.where(better, i, best_i)
+            hit = best_d <= tau
+            hit[:, : self.early_min - 1] = False
+            hit[:, K - 1 :] = False
+            k_stop = torch.where(hit.any(1), hit.float().argmax(1) + 1, torch.zeros(n, dtype=torch.long, device=self.device))
+            at = (k_stop - 1).clamp_min(0)
+            return k_stop, self.S1[traj, best_i[ar, at]]
+        dist, nn, tt = (z.view(n, K) for z in self.nearest_demo(Y.reshape(-1, D)))
         hit = dist <= tau
         if self.early == 'segment':  # m consecutive plan states follow one demo from the matched state on
             m = self.early_m
@@ -796,9 +818,9 @@ class RejoinTeacher:
                     ok &= ((Y[:, k + t] - s) * self.w).norm(dim=-1) <= tau
                 seg[:, k] = ok
             hit = seg
+        hit[:, : self.early_min - 1] = False
         hit[:, K - 1 :] = False  # stopping at K saves nothing
         k_stop = torch.where(hit.any(1), hit.float().argmax(1) + 1, torch.zeros(n, dtype=torch.long, device=self.device))
-        ar = torch.arange(n, device=self.device)
         at = (k_stop - 1).clamp_min(0)
         return k_stop, self.S[nn[ar, at], tt[ar, at]]
 
@@ -808,7 +830,7 @@ class RejoinTeacher:
         (continued from the same iterate). States grouped by horizon; the iteration budget is teacher.iters overall."""
         n, K = x.shape[0], self.K
         plan1, _ = self.optimise(self.sim_one, x, traj, jj, a_ref, iters=self.early_after)
-        k_stop, target = self.early_stop_points(x, plan1)
+        k_stop, target = self.early_stop_points(x, plan1, traj, jj)
         best_a, best = plan1.clone(), torch.zeros(n, device=self.device)
         rest = self.iters - self.early_after
         for h in k_stop.unique().tolist():

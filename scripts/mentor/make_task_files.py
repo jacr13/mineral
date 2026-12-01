@@ -71,6 +71,10 @@ PARTS = {
     'esseg': {'teacher.early_stop': 'segment'},
     'est05': {'teacher.early_stop_tau': 0.5},
     'est1': {'teacher.early_stop_tau': 1.0},
+    'eswin': {'teacher.early_stop': 'window'},
+    'esmin2': {'teacher.early_stop_min': 2},
+    'esmin3': {'teacher.early_stop_min': 3},
+    'esmin4': {'teacher.early_stop_min': 4},
 }
 for k in (4, 8, 12, 16, 24):
     PARTS[f'k{k}'] = {'teacher.horizon': k}
