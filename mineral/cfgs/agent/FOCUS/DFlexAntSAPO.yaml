@@ -48,6 +48,8 @@ focus:
   loss_use_huber_speedup: false
   loss_mlp_features_dim: null
   loss_feature_dims: null # list of feature indices the imitation cost uses (null = all)
+  loss_time_sigma: null # time-anchored OT against the whole demo: prior width in demo frames (null = phase-free best-of-K)
+  loss_time_rho: 0.05 # its demo-side marginal relaxation
   loss_use_detached_prev_obs: true
   loss_best_of_k_k: 8
   loss_best_of_k_tau: 0.5

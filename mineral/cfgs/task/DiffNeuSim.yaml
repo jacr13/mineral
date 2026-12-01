@@ -11,5 +11,6 @@ env:
   # the converted clip (AMASS-derived: mounted, never committed)
   refs: /clips/KIT_8_WalkingStraightForwards09_poses.npz
   reset: start  # start | rsi
+  time_obs: false  # append the clip phase (a clock, 0 -> 1) as the last observation (mineral/envs/diffneusim.py)
   settings: {}  # extra release settings (strings), e.g. compile switches off on a GPU without Triton
 env_autoresets: True
