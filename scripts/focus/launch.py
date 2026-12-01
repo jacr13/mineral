@@ -76,13 +76,14 @@ PACK = {'cartpoleswingup': (0.3, 1.0, 1.5), 'hopper': (0.3, 2.5, 1.5), 'cheetah'
 PACK_TM = {'humanoid': (0.5, 8.0, 3.0), 'snu_humanoid': (0.5, 8.0, 3.0)}
 # FOCUS arms (f_*) on these tasks: expected hours when packed, from the measured member times of the finished packed
 # FOCUS runs (30 Nov 2026: Hopper median 1.46 h, max 2.15 h, n=469; Ant 1.49 / 2.08, n=427; HalfCheetah 1.35 / 1.38).
-# The supervisor assigns a run only if 1.3 x this plus its margins fits the pilot's time left, so 2.0 h covers the
-# longest measured run (2.6 h) and lets pilots in their last ~3.5 h take FOCUS runs. Baselines keep PACK (LWAIL Ant 3 h).
-PACK_FOCUS_HOURS = {'hopper': 2.0, 'ant': 2.0, 'cheetah': 2.0}
+# Since 30 Nov (supervisor 05f2446) Baobab's fit_factor is 1.0: a non-resumable run is assigned only if this plus
+# ~20 min fits the pilot's time left, so the value must itself be an upper bound (2.3 h > the longest measured 2.15 h).
+# Resumable runs skip the check. Baselines keep PACK (LWAIL Ant 3 h).
+PACK_FOCUS_HOURS = {'hopper': 2.3, 'ant': 2.3, 'cheetah': 2.3}
 # Humanoid / SNU baselines that do not backpropagate through the simulator (off-policy, small networks) pack two per
 # GPU (Joao 2026-12-01); hours when sharing a GPU, from their standalone wall time on Baobab (LWAIL 4.7 h, OPOLO 1.9 h,
-# DAC ~2 h) with room for sharing. ILD and DiffMimic differentiate through the simulator and stay ordinary jobs.
-PACK_HUMANOID_BASELINES = {'bl_lwail': (0.5, 7.0, 3.0), 'bl_opolo': (0.5, 3.5, 3.0), 'bl_dac': (0.5, 3.5, 3.0)}
+# DAC ~2 h) with room for sharing; upper bounds, since non-resumable runs get no extra margin (fit_factor 1.0). ILD and DiffMimic differentiate through the simulator and stay ordinary jobs.
+PACK_HUMANOID_BASELINES = {'bl_lwail': (0.5, 9.0, 3.0), 'bl_opolo': (0.5, 4.5, 3.0), 'bl_dac': (0.5, 4.5, 3.0)}
 
 
 def main():
