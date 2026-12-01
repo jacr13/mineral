@@ -19,6 +19,7 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--task-file", default="mineral/cfgs/diffneusim/oneclip_kit8.toml")
     ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="extra release settings")
+    ap.add_argument("--time-obs", action="store_true", help="the env's time_obs column (task.env.time_obs: true)")
     a = ap.parse_args()
     cfg = OmegaConf.create(
         {
@@ -31,6 +32,7 @@ def main():
                     "task_file": a.task_file,
                     "refs": a.refs,
                     "reset": "start",
+                    "time_obs": a.time_obs,
                     "settings": dict(kv.split("=", 1) for kv in a.set),
                 }
             },

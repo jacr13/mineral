@@ -96,6 +96,10 @@ class FOCUS(SHAC):
         #                    dynamics, so the actor would receive no gradient.
         # Feature dimensions the imitation cost is computed on (null = all). E.g. positions only, without
         # velocities: then the order of the states is the only cue for the direction of motion (ordering test).
+        # Time-anchored OT against the whole demonstration (best_of_k.TimeAnchoredOT): sigma in demo frames, null = off
+        # (the phase-free best-of-K). Needs one demonstration that starts where the episodes start (reset on frame 0).
+        _sig = self.focus_config.get("loss_time_sigma", None)
+        self.loss_time_anchored = _sig not in (None, "null", "none")
         _dims = self.focus_config.get("loss_feature_dims", None)
         self.loss_feature_dims = None if _dims in (None, "null", "none") else [int(d) for d in _dims]
         self.actor_grad_estimator = self.focus_config.get("actor_grad_estimator", "pathwise")
@@ -304,6 +308,7 @@ class FOCUS(SHAC):
         obs = self._convert_obs(obs)
 
         obs_window = {k: [] for k in obs.keys()}
+        time_window = []  # (time-anchored OT) the demo frame of each window state: its episode step
         if self.input_type == "state_state":
             obs_window = {k: [v] for k, v in obs.items()}
 
@@ -377,6 +382,8 @@ class FOCUS(SHAC):
 
             for k, v in real_obs.items():
                 obs_window[k].append(v)
+            if self.loss_time_anchored:  # the state after this step is frame episode_lengths (before a done reset)
+                time_window.append(self.episode_lengths.detach().clone().to(self.device))
 
             done_env_ids = done.nonzero(as_tuple=False).squeeze(-1)
             if len(done_env_ids) > 0:
@@ -446,7 +453,10 @@ class FOCUS(SHAC):
             exp_z = exp_z[..., self.loss_feature_dims]
 
         self.timer.start("train/compute_actor_loss/loss_fn")
-        loss, info = self.loss_fn(obs_z, exp_z, sim_is_window=True)
+        if self.loss_time_anchored:
+            loss, info = self.loss_fn(obs_z, exp_z, sim_is_window=True, sim_times=torch.stack(time_window, dim=1))
+        else:
+            loss, info = self.loss_fn(obs_z, exp_z, sim_is_window=True)
         self.timer.end("train/compute_actor_loss/loss_fn")
 
         if "per_step_costs" not in info:

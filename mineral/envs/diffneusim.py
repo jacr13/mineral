@@ -101,6 +101,7 @@ def make_envs(config):
     task_toml = env_cfg.pop("task_file")
     refs = env_cfg.pop("refs")
     reset = env_cfg.pop("reset", "start")
+    time_obs = bool(env_cfg.pop("time_obs", False))
     overrides = {**STATE_ONLY_OVERRIDES, **{k: str(v) for k, v in (env_cfg.pop("settings", None) or {}).items()}}
     assert not env_cfg, f"unknown task.env keys {sorted(env_cfg)}"
     assert reset in ("start", "rsi"), reset
@@ -134,6 +135,9 @@ def make_envs(config):
     env.eval_mode = True  # its only effect here: no reference-deviation (desync) termination
     base_obs = (env.nq - 2) + env.nv + env.nm
     assert env.num_obs == base_obs, (env.num_obs, base_obs, "the observation must not carry reference blocks")
+    env.time_obs = time_obs
+    if time_obs:
+        _add_time_obs(env)
 
     dt_ctrl = env.SUBSTEPS * env.dt
     clip_steps = _clip_steps(env.imitation_task, dt_ctrl, env.device)
@@ -151,12 +155,30 @@ def make_envs(config):
     env.env_name = pathlib.Path(refs).stem
     print(
         f"[diffneusim] {num_envs} worlds, H {horizon}, obs {env.num_obs} (q {env.nq - 2}, qd {env.nv}, l_ce {env.nm}), "
-        f"actions {env.num_actions}, clip {env.env_name}: {clip_steps} control steps at {1.0 / dt_ctrl:.0f} Hz, reset {reset}",
+        f"actions {env.num_actions}, clip {env.env_name}: {clip_steps} control steps at {1.0 / dt_ctrl:.0f} Hz, reset {reset}"
+        f"{', time obs' if time_obs else ''}",
         flush=True,
     )
     obs = env.reset()
     assert obs.shape == (num_envs, env.num_obs), tuple(obs.shape)
     return env
+
+
+def _add_time_obs(env):
+    """time_obs: true appends the clip phase (the episode time over the clip's duration, 0 -> 1) as the last observation.
+
+    A clock, not the reference: no state of the clip enters the observation. It makes the time of a non-periodic clip
+    observable (e.g. when to start walking from a standstill), for an objective anchored in time
+    (focus.loss_time_sigma). The release's own (sin, cos) phase clock is disabled in its code (phase_obs returns None).
+    """
+    obs_fn = env._obs
+
+    def _obs():
+        o = obs_fn()
+        return torch.cat([o, env.phase.to(o.dtype)[:, None]], dim=1)
+
+    env._obs = _obs
+    env.num_obs += 1
 
 
 def _start_on_first_frame(env):
@@ -191,8 +213,9 @@ def make_demos(env, path):
     dt_ctrl = env.SUBSTEPS * env.dt
     T = env.clip_steps
     ph = torch.zeros(1, device=env.device)
-    qs, qds = [], []
+    qs, qds, phases = [], [], []
     for _ in range(T + 1):
+        phases.append(ph[0].clone())
         q, qd = task.ref_at(ph)
         qs.append(q[:, 0])
         qds.append(qd[:, 0])
@@ -201,6 +224,8 @@ def make_demos(env, path):
     qd = torch.stack(qds)
     lce = env.l_opt.view(1, -1).expand(T + 1, -1)
     states = torch.cat([q[:, 2:], qd, lce], dim=1).float()
+    if getattr(env, "time_obs", False):  # the clock column (_add_time_obs): the phase of each frame
+        states = torch.cat([states, torch.stack(phases)[:, None].to(states)], dim=1)
     assert states.shape[1] == env.num_obs
     demos = {
         "obs": {"obs": states[None, :-1].cpu()},  # keyed as the agents' observation dict (_convert_obs)

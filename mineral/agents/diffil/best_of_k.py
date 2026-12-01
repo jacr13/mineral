@@ -1,3 +1,4 @@
+import math
 from typing import Literal, Optional, Tuple
 
 import torch
@@ -910,6 +911,69 @@ class BestOfK(nn.Module):
         if "transport_plans" in crit_info:
             info["transport_plans"] = crit_info["transport_plans"].detach()
 
+        return loss, info
+
+
+class TimeAnchoredOT(nn.Module):
+    """FOCUS's OT cost against the WHOLE demonstration, anchored at the episode time (one demonstration).
+
+    For demonstrations that are not periodic (a clip that starts and ends standing), the phase-free best-of-K
+    (random crops) has a degenerate optimum: a window that reproduces any idle segment matches some crop, so standing
+    still scores better than imitating the whole clip. Here each agent window [B, T] is transported onto all L demo
+    states, with the ground cost plus a time prior ``((t_i - j) / sigma)^2`` (t_i: the demo frame the agent's state
+    i corresponds to, its episode step; j: the demo frame). The agent side keeps mass 1/T per step (every step is
+    charged); the demo side is KL-relaxed (``rho``), so the plan concentrates on the frames near t_i. ``sigma``
+    sets the timing tolerance (sigma -> inf: phase-free, the window vs the full demo; sigma -> 0: index-wise).
+
+    The per-step cost is the GROUND cost under the plan (expected units, T * sum_j P_ij C_ij), the time prior only
+    shapes the plan, so costs stay in the unit of the other criteria. The plan is detached (as FOCUS's OT plans).
+    """
+
+    def __init__(self, *, T: int, sigma: float, eps: float = 0.1, iters: int = 60, rho: float = 0.05,
+                 cost_type: str = "cosine", huber_delta: float = 1.0):
+        super().__init__()
+        self.T, self.sigma, self.eps, self.iters, self.rho = T, float(sigma), float(eps), int(iters), float(rho)
+        self.cost_type, self.huber_delta = cost_type, huber_delta
+
+    def _plan(self, C):  # [B,T,L] -> plan with rows exactly 1/T, columns KL-relaxed
+        B, T, L = C.shape
+        lK = -C / self.eps
+        la = torch.full((B, T), -math.log(T), device=C.device, dtype=C.dtype)
+        lb = torch.full((B, L), -math.log(L), device=C.device, dtype=C.dtype)
+        lu = torch.zeros(B, T, device=C.device, dtype=C.dtype)
+        lv = torch.zeros(B, L, device=C.device, dtype=C.dtype)
+        s = self.rho / (self.rho + self.eps)
+        for _ in range(self.iters):
+            lv = s * (lb - torch.logsumexp(lK.transpose(1, 2) + lu[:, None, :], dim=-1))
+            lu = la - torch.logsumexp(lK + lv[:, None, :], dim=-1)
+        return (lu[:, :, None] + lK + lv[:, None, :]).exp()
+
+    def forward(self, sim_seq, expert, *, sim_times, sim_is_window=True, expert_lens=None):
+        assert sim_is_window and sim_seq.shape[1] == self.T, (sim_seq.shape, self.T)
+        assert expert.dim() == 3 and expert.shape[0] == 1, "one demonstration trajectory [1, L, d]"
+        B, T, _ = sim_seq.shape
+        L = expert.shape[1]
+        Y = expert.detach().expand(B, L, -1)
+        C, _ = ground_cost_matrix(sim_seq, Y, cost_type=self.cost_type, huber_delta=self.huber_delta)  # [B,T,L]
+        t = sim_times.to(C.dtype).clamp(0, L - 1)[:, :, None]
+        j = torch.arange(L, device=C.device, dtype=C.dtype)[None, None, :]
+        with torch.no_grad():
+            P = self._plan(C.detach() + ((t - j) / self.sigma) ** 2)
+        per_step_costs = (P * C).sum(-1) * T  # [B,T], ground cost under the plan
+        loss = per_step_costs.mean()
+        with torch.no_grad():
+            jbar = (P * j).sum(-1) * T  # matched demo frame per agent step
+            info = {
+                "per_step_costs": per_step_costs,
+                "Lk": per_step_costs.mean(1, keepdim=True).detach(),
+                "Lk_min": per_step_costs.mean(1).min(),
+                "Lk_mean": per_step_costs.mean(),
+                "k_eff": torch.ones((), device=C.device),
+                "time_lag_mean": (jbar - t[..., 0]).mean(),
+                "time_lag_abs": (jbar - t[..., 0]).abs().mean(),
+                "row_mass_min": (P.sum(-1) * T).min(),
+                "row_mass_max": (P.sum(-1) * T).max(),
+            }
         return loss, info
 
 

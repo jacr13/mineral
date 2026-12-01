@@ -10,6 +10,7 @@ from .best_of_k import (
     SequenceCosineCriterion,
     SequenceRegressionCriterion,
     SoftDTWCriterion,
+    TimeAnchoredOT,
 )
 
 
@@ -69,6 +70,14 @@ def build_focus_loss(config, horizon_len, feature_dim, device):
         raise NotImplementedError(f"Unsupported FOCUS imitation loss: {loss_type}")
 
     input_type = get("input_type", "state")
+    sigma = get("loss_time_sigma", None)
+    if sigma not in (None, "null", "none"):  # time-anchored OT against the whole demonstration (TimeAnchoredOT)
+        assert loss_type == "ot" and input_type == "state", (loss_type, input_type)
+        assert get("loss_mlp_features_dim", None) in (None, "null", "none")
+        return TimeAnchoredOT(
+            T=horizon_len, sigma=float(sigma), eps=float(get("loss_ot_eps", 0.1)), iters=int(get("loss_ot_iters", 60)),
+            rho=float(get("loss_time_rho", 0.05)), cost_type=cost_type, huber_delta=huber_delta,
+        )
     return BestOfK(
         T=horizon_len if input_type == "state" else horizon_len + 1,
         K=get("loss_best_of_k_k", 8),

@@ -1,0 +1,3 @@
+# One-off: carries new clips to the pc (attached), where a pc command moves them into the shared inputs folder and
+# deletes this run's copy. The job does nothing (spawner --entry 'python -c pass').
+noop: 1
