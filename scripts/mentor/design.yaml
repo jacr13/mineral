@@ -36,3 +36,15 @@ m0new:
   tasks: [cheetah, cartpoleswingup]
   arms: [k8, k12, k16, nogate, clone]
   control: k8
+
+# Timing on one GPU model (Joao, 1 Dec): the time axis of the curve figure and the training-time table, as FOCUS's
+# p3time. Full-length runs, not 5 % of the budget: MENTOR's time profile is not uniform (Stage I up front, 17 % of
+# SNU's steps; the teacher's share grows with the rounds), so a 5 % run would only time Stage I. One reported seed per
+# task, both candidate budgets until Phase 0 picks one (then only the chosen arm is kept in the table).
+# Launch: python3 scripts/focus/launch.py m0time --gpu_type nvidia_geforce_rtx_3090   (not packed: its clock is reported)
+# HalfCheetah demos: --attach_input as m0new.
+m0time:
+  seeds: reported
+  n_seeds: 1
+  tasks: [hopper, ant, humanoid, snu_humanoid, cheetah, cartpoleswingup]
+  arms: [frozen, cheap]
