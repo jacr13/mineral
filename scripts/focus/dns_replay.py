@@ -68,6 +68,7 @@ def main():
     cfg = OmegaConf.merge(cfg, args)
     cfg.logdir = str(out / "workdir")
     cfg.task.env.numEnvs = episodes
+    cfg.agent.shac.num_actors = episodes  # the agent asserts num_actors == the env's worlds
     if "wandb" in cfg:
         cfg.wandb.mode = "disabled"
     for k in ("ckpt", "resume_from"):
