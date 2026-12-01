@@ -79,6 +79,10 @@ PACK_TM = {'humanoid': (0.5, 8.0, 3.0), 'snu_humanoid': (0.5, 8.0, 3.0)}
 # The supervisor assigns a run only if 1.3 x this plus its margins fits the pilot's time left, so 2.0 h covers the
 # longest measured run (2.6 h) and lets pilots in their last ~3.5 h take FOCUS runs. Baselines keep PACK (LWAIL Ant 3 h).
 PACK_FOCUS_HOURS = {'hopper': 2.0, 'ant': 2.0, 'cheetah': 2.0}
+# Humanoid / SNU baselines that do not backpropagate through the simulator (off-policy, small networks) pack two per
+# GPU (Joao 2026-12-01); hours when sharing a GPU, from their standalone wall time on Baobab (LWAIL 4.7 h, OPOLO 1.9 h,
+# DAC ~2 h) with room for sharing. ILD and DiffMimic differentiate through the simulator and stay ordinary jobs.
+PACK_HUMANOID_BASELINES = {'bl_lwail': (0.5, 7.0, 3.0), 'bl_opolo': (0.5, 3.5, 3.0), 'bl_dac': (0.5, 3.5, 3.0)}
 
 
 def main():
@@ -158,6 +162,8 @@ def main():
         for a in args.attach_input:
             cmd += ['--attach_input', a]
         spec = PACK_TM.get(task) if arm.endswith('__tm') and task in PACK_TM else PACK.get(task)
+        if task in ('humanoid', 'snu_humanoid') and not arm.endswith('__tm') and arm.split('__')[0] in PACK_HUMANOID_BASELINES:
+            spec = PACK_HUMANOID_BASELINES[arm.split('__')[0]]
         if args.pack and spec:
             if task in PACK_TM and arm.endswith('__tm') and not args.resumable:
                 raise SystemExit(f'{task}:{arm}: long packed runs need --resumable')
