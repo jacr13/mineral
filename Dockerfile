@@ -3,8 +3,8 @@
 ARG UV_VERSION=0.13.7
 FROM ghcr.io/astral-sh/uv:${UV_VERSION} AS uv
 
-# The development image supplies nvcc for DFlex's CUDA kernel compilation.
-FROM nvidia/cuda:12.6.0-devel-ubuntu22.04 AS base
+# The development image supplies nvcc for DFlex's and DiffNeuSim's CUDA kernels (DiffNeuSim: the CUDA 12.8 toolkit, torch 2.11.0+cu128).
+FROM nvidia/cuda:12.8.1-devel-ubuntu22.04 AS base
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 

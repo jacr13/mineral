@@ -1,0 +1,15 @@
+suite: diffneusim
+name: DiffNeuSim
+
+env:
+  env_name: kit8  # run names (mineral/scripts/utils.py)
+  numEnvs: ${resolve_default:256,${...num_envs}}
+  horizon: ${agent.shac.horizon_len}  # the engine's backprop window is installed for the agent's horizon
+  # the release's one-clip task file (model, engine and task settings); mineral/envs/diffneusim.py overrides what
+  # would show the agent the reference (STATE_ONLY_OVERRIDES)
+  task_file: mineral/cfgs/diffneusim/oneclip_kit8.toml
+  # the converted clip (AMASS-derived: mounted, never committed)
+  refs: /clips/KIT_8_WalkingStraightForwards09_poses.npz
+  reset: start  # start | rsi
+  settings: {}  # extra release settings (strings), e.g. compile switches off on a GPU without Triton
+env_autoresets: True
