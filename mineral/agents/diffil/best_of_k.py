@@ -930,10 +930,10 @@ class TimeAnchoredOT(nn.Module):
     """
 
     def __init__(self, *, T: int, sigma: float, eps: float = 0.1, iters: int = 60, rho: float = 0.05,
-                 cost_type: str = "cosine", huber_delta: float = 1.0):
+                 cost_type: str = "cosine", huber_delta: float = 1.0, mean_over_dims: bool = True):
         super().__init__()
         self.T, self.sigma, self.eps, self.iters, self.rho = T, float(sigma), float(eps), int(iters), float(rho)
-        self.cost_type, self.huber_delta = cost_type, huber_delta
+        self.cost_type, self.huber_delta, self.mean_over_dims = cost_type, huber_delta, bool(mean_over_dims)
 
     def _plan(self, C):  # [B,T,L] -> plan with rows exactly 1/T, columns KL-relaxed
         B, T, L = C.shape
@@ -954,7 +954,9 @@ class TimeAnchoredOT(nn.Module):
         B, T, _ = sim_seq.shape
         L = expert.shape[1]
         Y = expert.detach().expand(B, L, -1)
-        C, _ = ground_cost_matrix(sim_seq, Y, cost_type=self.cost_type, huber_delta=self.huber_delta)  # [B,T,L]
+        # mean over dims for L2 / Huber in expected units, as OTSinkhornCriterion (cosine is unchanged)
+        C, _ = ground_cost_matrix(sim_seq, Y, cost_type=self.cost_type, huber_delta=self.huber_delta,
+                                  mean_over_dims=self.mean_over_dims)  # [B,T,L]
         t = sim_times.to(C.dtype).clamp(0, L - 1)[:, :, None]
         j = torch.arange(L, device=C.device, dtype=C.dtype)[None, None, :]
         with torch.no_grad():

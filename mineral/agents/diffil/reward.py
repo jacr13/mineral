@@ -77,6 +77,7 @@ def build_focus_loss(config, horizon_len, feature_dim, device):
         return TimeAnchoredOT(
             T=horizon_len, sigma=float(sigma), eps=float(get("loss_ot_eps", 0.1)), iters=int(get("loss_ot_iters", 60)),
             rho=float(get("loss_time_rho", 0.05)), cost_type=cost_type, huber_delta=huber_delta,
+            mean_over_dims=step_cost == "expected",
         )
     return BestOfK(
         T=horizon_len if input_type == "state" else horizon_len + 1,
