@@ -90,6 +90,13 @@ mentor:
     adaptive_tol: 0.0  # > 0: stop once the mean cost improved by < adaptive_tol (relative) over adaptive_patience its
     adaptive_patience: 2
     adaptive_min: 2
+    # early stop (rejoin, screened): after early_stop_after iterations, optimise only up to the first plan step that is
+    # back on expert data, towards the demo state reached there. off | state (within early_stop_tau demo steps of any
+    # demo state) | segment (early_stop_m consecutive plan states follow one demo within early_stop_tau demo steps)
+    early_stop: 'off'
+    early_stop_tau: 2.0
+    early_stop_m: 3
+    early_stop_after: 1
     lr: 0.2
     action_reg: 0.05
     phase_offsets: [-2, -1, 0, 1, 2, 3, 4, 5, 6]

@@ -66,6 +66,11 @@ PARTS = {
     'r12': {'rounds': 12},
     'r24': {'rounds': 24},
     'r36': {'rounds': 36},
+    # early stop of the rejoin plan (Joao, 1 Dec): back within 2 demo steps of any demo state / of 3 consecutive states
+    'esstate': {'teacher.early_stop': 'state'},
+    'esseg': {'teacher.early_stop': 'segment'},
+    'est05': {'teacher.early_stop_tau': 0.5},
+    'est1': {'teacher.early_stop_tau': 1.0},
 }
 for k in (4, 8, 12, 16, 24):
     PARTS[f'k{k}'] = {'teacher.horizon': k}

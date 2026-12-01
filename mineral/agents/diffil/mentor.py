@@ -562,6 +562,24 @@ class RejoinTeacher:
         n_plan = batch * self.m
         self.sim_all = self.make_sim(spec, n_plan, device, counter)
         self.sim_one = self.make_sim(spec, batch, device, counter) if self.screen else None
+        # Early stop (Joao): after early_stop_after Adam iterations, replay the plan; at the first step k < K where it
+        # is back on expert data, optimise only k steps towards the demo state reached there instead of the K-step
+        # target. 'state': within early_stop_tau demo steps of any demo state; 'segment': early_stop_m consecutive
+        # plan states within early_stop_tau demo steps of consecutive states of one demo. A demo step is the median
+        # distance between consecutive demo states (teacher metric). 'off': the K-step teacher.
+        self.early = str(cfg.get('early_stop', 'off'))
+        if self.early not in ('off', 'state', 'segment'):
+            raise ValueError(f"teacher.early_stop must be off, state or segment, not {self.early!r}")
+        if self.early != 'off' and not self.screen:
+            raise ValueError('teacher.early_stop needs teacher.screen')
+        self.early_tau = float(cfg.get('early_stop_tau', 2.0))
+        self.early_m = int(cfg.get('early_stop_m', 3))
+        self.early_after = int(cfg.get('early_stop_after', 1))
+        step_ok = valid[:, 1:] & valid[:, :-1]
+        self.demo_step = float((((S[:, 1:] - S[:, :-1]) * self.w).norm(dim=-1))[step_ok].median())
+        self.early_stats = []  # (share of states stopped early, mean horizon) per labelled batch (reset by the agent)
+        self._sims = {batch: self.sim_one} if self.screen else {}
+        self._bucket = max(1, batch // 10)
 
     def make_sim(self, spec, n, device, counter):
         return OneStep(spec, n, device, counter)
@@ -632,9 +650,9 @@ class RejoinTeacher:
         return (1 - self.anchor_mix) * a_demo + self.anchor_mix * torch.stack(acts, 1)
 
     def rollout(self, sim, x, a, grad):
-        """Final state and the support-barrier penalty accumulated along the plan."""
+        """Final state and the support-barrier penalty accumulated along the plan (its own length, K by default)."""
         y, outside = x, 0.0
-        for k in range(self.K):
+        for k in range(a.shape[1]):
             y = sim(y, a[:, k], grad=grad)
             if self.barrier > 0:
                 outside = outside + (((self.lo - y).clamp_min(0) + (y - self.hi).clamp_min(0)) * self.w).pow(2).sum(-1)
@@ -649,10 +667,14 @@ class RejoinTeacher:
             target = target + (1.0 - self.alpha) * (x - self.S[traj, j])[:, None]
         return target
 
-    def cost(self, rolled, a, traj, j, a_ref, x=None):
+    def cost(self, rolled, a, traj, j, a_ref, x=None, target=None):
+        """Rejoin cost; `target` (n, D) replaces the window's K-step targets (early stop)."""
         y, outside = rolled
-        target = self.targets(traj, j, x)
-        err = (((y[:, None] - target) * self.w) ** 2).sum(-1).min(-1).values
+        if target is None:
+            target = self.targets(traj, j, x)
+            err = (((y[:, None] - target) * self.w) ** 2).sum(-1).min(-1).values
+        else:
+            err = (((y - target) * self.w) ** 2).sum(-1)
         c = err + self.lam * ((a - a_ref) ** 2).sum((-1, -2)) + self.barrier * outside
         if self.effort > 0:
             e = (a.clamp(-1, 1) + 1) * 0.5 if self.effort_kind == 'activation' else a**2
@@ -661,20 +683,23 @@ class RejoinTeacher:
             c = c + self.smooth * ((a[:, 1:] - a[:, :-1]) ** 2).sum((-1, -2))
         return c
 
-    def optimise(self, sim, x, traj, j, a_ref):
-        a = a_ref.clone().requires_grad_(True)
+    def optimise(self, sim, x, traj, j, a_ref, init=None, target=None, iters=None):
+        """Adam on the open-loop plan from `init` (default the reference); `iters` overrides teacher.iters."""
+        init = a_ref if init is None else init
+        iters = self.iters if iters is None else int(iters)
+        a = init.clone().requires_grad_(True)
         opt = torch.optim.Adam([a], lr=self.lr)
         best = torch.full((a.shape[0],), float('inf'), device=self.device)
-        best_a = a_ref.clone()
+        best_a = init.clone()
         # adaptive stopping (teacher.adaptive_tol > 0): stop the batch once the mean best cost improved by less than
         # adaptive_tol (relative) over the last adaptive_patience iterations, after at least adaptive_min iterations
         tol, patience, min_it = self.adaptive_tol, self.adaptive_patience, self.adaptive_min
         hist, stop = [], False
-        for it in range(self.iters + 1):
+        for it in range(iters + 1):
             # the last pass is forward-only: a DFlex step recorded with grad=True must be back-propagated (tape leak)
-            last = it == self.iters or stop
+            last = it == iters or stop
             with torch.set_grad_enabled(not last):
-                c = self.cost(self.rollout(sim, x, a, grad=not last), a, traj, j, a_ref, x)
+                c = self.cost(self.rollout(sim, x, a, grad=not last), a, traj, j, a_ref, x, target)
             with torch.no_grad():
                 better = c < best
                 best = torch.where(better, c.detach(), best)
@@ -711,6 +736,10 @@ class RejoinTeacher:
                 a_ref = self.anchored(self.sim_one, x, a_ref)
             if self.iters == 0:
                 return a_ref[:, 0], c0.view(n, m)[ar, sel]
+            if self.early != 'off' and self.iters > self.early_after:
+                best_a, best = self.label_early_stop(x, traj, jj, a_ref)
+                self.last_choice = None  # plan_labels / gate.advantage are refused with early_stop (see the agent)
+                return best_a[:, 0], best
             best_a, best = self.optimise(self.sim_one, x, traj, jj, a_ref)
             self.last_choice = (x, best_a, traj, jj)
             return best_a[:, 0], best
@@ -721,6 +750,78 @@ class RejoinTeacher:
         plan = best_a.view(n, m, self.K, -1)[ar, sel]
         self.last_choice = (x, plan, top[ar, sel], j[ar, sel])
         return plan[:, 0], best.view(n, m)[ar, sel]
+
+    def _sim(self, n):
+        """A one-step simulator for at least n states: batch sizes rounded up to a multiple of batch / 10 and cached;
+        the padding rows are simulated and counted like any other."""
+        size = -(-n // self._bucket) * self._bucket
+        if size not in self._sims:
+            self._sims[size] = self.make_sim(self.spec, size, self.device, self.sim_all.counter)
+        return self._sims[size], size
+
+    @torch.no_grad()
+    def nearest_demo(self, y):
+        """Distance (teacher metric), demo index and time of the nearest demo state, for states y (n, D)."""
+        valid = torch.arange(self.T, device=self.device)[None] < self.lengths[:, None]
+        out = []
+        for c in range(0, y.shape[0], 1024):
+            d = torch.cdist(y[c : c + 1024] * self.w, self.S_flat).view(-1, self.N, self.T)
+            dm, tm = d.masked_fill(~valid[None], float('inf')).min(-1)
+            dd, nn = dm.min(-1)
+            out.append((dd, nn, tm.gather(1, nn[:, None])[:, 0]))
+        return tuple(torch.cat(z) for z in zip(*out))
+
+    @torch.no_grad()
+    def early_stop_points(self, x, plan):
+        """First step k in 1 .. K - 1 at which the replayed plan is back on expert data (0 = none), and the demo
+        state reached there (n, D)."""
+        n, K, D = x.shape[0], plan.shape[1], self.D
+        ys, y = [], x
+        for k in range(K):
+            y = self.sim_one(y, plan[:, k], grad=False)
+            ys.append(y)
+        Y = torch.stack(ys, 1)  # states after steps 1 .. K
+        dist, nn, tt = (z.view(n, K) for z in self.nearest_demo(Y.reshape(-1, D)))
+        tau = self.early_tau * self.demo_step
+        hit = dist <= tau
+        if self.early == 'segment':  # m consecutive plan states follow one demo from the matched state on
+            m = self.early_m
+            seg = torch.zeros_like(hit)
+            for k in range(K - m + 1):
+                ok = hit[:, k].clone()
+                for t in range(1, m):
+                    idx = tt[:, k] + t
+                    ok &= idx < self.lengths[nn[:, k]]
+                    s = self.S[nn[:, k], idx.clamp(max=self.T - 1)]
+                    ok &= ((Y[:, k + t] - s) * self.w).norm(dim=-1) <= tau
+                seg[:, k] = ok
+            hit = seg
+        hit[:, K - 1 :] = False  # stopping at K saves nothing
+        k_stop = torch.where(hit.any(1), hit.float().argmax(1) + 1, torch.zeros(n, dtype=torch.long, device=self.device))
+        ar = torch.arange(n, device=self.device)
+        at = (k_stop - 1).clamp_min(0)
+        return k_stop, self.S[nn[ar, at], tt[ar, at]]
+
+    def label_early_stop(self, x, traj, jj, a_ref):
+        """early_stop_after Adam iterations on the K-step plan, then per state: optimise only up to the first step
+        where the plan is back on expert data (towards the demo state reached there), else the K-step plan as usual
+        (continued from the same iterate). States grouped by horizon; the iteration budget is teacher.iters overall."""
+        n, K = x.shape[0], self.K
+        plan1, _ = self.optimise(self.sim_one, x, traj, jj, a_ref, iters=self.early_after)
+        k_stop, target = self.early_stop_points(x, plan1)
+        best_a, best = plan1.clone(), torch.zeros(n, device=self.device)
+        rest = self.iters - self.early_after
+        for h in k_stop.unique().tolist():
+            idx = (k_stop == h).nonzero().flatten()
+            hh = K if h == 0 else h
+            sim, size = self._sim(len(idx))
+            pad = torch.cat([idx, idx[:1].expand(size - len(idx))])
+            a_g, c_g = self.optimise(sim, x[pad], traj[pad], jj[pad], a_ref[pad, :hh], init=plan1[pad, :hh],
+                                     target=None if h == 0 else target[pad], iters=rest)
+            best_a[idx, :hh], best[idx] = a_g[: len(idx)], c_g[: len(idx)]
+        stopped = k_stop > 0
+        self.early_stats.append((float(stopped.float().mean()), float(torch.where(stopped, k_stop, K).float().mean())))
+        return best_a, best
 
     def terminal_error(self, y, traj, j, x=None):
         return (((y[:, None] - self.targets(traj, j, x)) * self.w) ** 2).sum(-1).min(-1).values
@@ -1612,6 +1713,10 @@ class MENTOR(Agent):
             self.counters['teacher'],
             cfg.teacher,
         )
+        if str(cfg.teacher.get('early_stop', 'off')) != 'off' and (
+            float(cfg.gate.get('advantage', 0.0)) > 0 or int(cfg.teacher.get('plan_labels', 1)) > 1
+        ):
+            raise ValueError('teacher.early_stop does not keep the K-step plan: no gate.advantage, no plan_labels')
         gate_tau, gate_q = float(cfg.gate.tau), float(cfg.gate.quantile)
         self.pending_advantage = []
         self.teacher.anchor_to(self.policy)
@@ -1723,6 +1828,11 @@ class MENTOR(Agent):
             return {}
         stats = {'train/teacher_iters_mean': float(np.mean(used)), 'train/teacher_iters_max': float(np.max(used))}
         self.teacher.iters_used = []
+        early = getattr(self.teacher, 'early_stats', None)
+        if early:  # teacher.early_stop: share of labels whose plan stopped early, and the mean horizon used
+            stats['train/early_stop_share'] = float(np.mean([e[0] for e in early]))
+            stats['train/early_stop_horizon_mean'] = float(np.mean([e[1] for e in early]))
+            self.teacher.early_stats = []
         return stats
 
     def _protocol_round(self):
