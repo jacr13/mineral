@@ -246,7 +246,7 @@ ARMS.update({k: v for k, v in F_ARMS.items()})
 # Run-level settings, the same for every arm
 EVAL_EVERY = 500_000
 # Timing batch: a fraction of the budget on one GPU model; full-run times are extrapolated from it (REPORT)
-BUDGET_SCALE = {'p3time': 0.05}
+BUDGET_SCALE = {'p3time': 0.05, 'p8probe': 1 / 15}  # p8probe: ~1 M steps on the humanoids (packed step-rate probe)
 
 
 def budget_of(batch, task, arm):

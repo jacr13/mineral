@@ -271,3 +271,10 @@ p7ablate:
          f_fix_ab_iters200__anneal, f_fix_ab_eps0.03_iters200__anneal, f_fix_ab_rew_neg__anneal,
          f_fix_ab_rew_exp__anneal, f_fix_ab_score_function__anneal, f_fix_ab_score_function_lr2e-4__anneal,
          f_fix_ab_dtw_subseq__anneal, f_fix_ab_ent_sapo__anneal, f_fix_ab_feat64__anneal]
+
+# Probe (Joao 2026-12-01): LWAIL on Humanoid packed in pilots for ~1 M steps, to measure its step rate when it shares a
+# GPU (slowdown vs the standalone runs) before deciding whether its humanoid runs are worth packing. Tuning seeds.
+p8probe:
+  seeds: tuning
+  tasks: [humanoid]
+  arms: [bl_lwail]
