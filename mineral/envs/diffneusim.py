@@ -238,5 +238,5 @@ def make_demos(env, path):
     path = pathlib.Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     torch.save(demos, path)
-    print(f"[diffneusim] demos {tuple(demos['obs'].shape)} -> {path} (local only: derived from AMASS)", flush=True)
+    print(f"[diffneusim] demos {tuple(demos['obs']['obs'].shape)} -> {path} (local only: derived from AMASS)", flush=True)
     return demos
