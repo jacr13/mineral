@@ -25,7 +25,9 @@ def main():
     ap.add_argument("out")
     ap.add_argument("--dnmodel", default=DNMODEL, help="body file under diffneusim/models (the training task's)")
     ap.add_argument("--caption", action="append", default=[])
-    a, to_mp4_args = ap.parse_known_args()
+    argv = sys.argv[1:]
+    cut = argv.index("--") if "--" in argv else len(argv)
+    a, to_mp4_args = ap.parse_args(argv[:cut]), argv[cut + 1 :]  # after "--": diffneusim.viz.to_mp4's options
 
     import moderngl
 
@@ -39,7 +41,7 @@ def main():
     with np.load(a.rollout) as z:
         data = {k: z[k] for k in z.files if not k.startswith("term_")}
     with np.load(a.clip) as z:
-        Q = np.asarray(z["Q"], np.float64)
+        Q = np.asarray(z["q"], np.float64)
     T = len(data["q"])
     assert data["q"].shape[1] == Q.shape[1], (data["q"].shape, Q.shape)
     ghost = Q[1 : T + 1]
