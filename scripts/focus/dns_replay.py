@@ -112,6 +112,8 @@ def main():
             sums = {}
             rec = {k: [] for k in ("q", "qd", "lce", "activation", "action_std")}
             per_step = []
+            xy0 = env.q[:2].detach().clone()  # [2, n] root position at the start (reset)
+            dist = torch.zeros(env.num_envs)  # distance from the start while alive (root x, y)
             with torch.no_grad():
                 for t in range(T):
                     o = {"obs": obs}
@@ -132,6 +134,9 @@ def main():
                         per_step.append({k: float(v[0]) for k, v in terms.items()})
                         mism = abs(float(terms["reward"][0]) - sum(float(terms[k][0]) for k in ("pose", "vel", "feet", "com_z", "effort")))
                         assert mism < 1e-3 * max(1.0, abs(float(terms["reward"][0]))), (t, mism, per_step[-1])
+                    if t + 1 < T:  # (after a done the env has reset: the state is no longer this episode's)
+                        d_now = (env.q[:2].detach() - xy0).norm(dim=0).cpu()
+                        dist = torch.where(alive & ~done.bool().cpu(), d_now, dist)
                     alive &= ~done.bool().cpu()
                     if not alive.any():
                         break
@@ -143,6 +148,8 @@ def main():
                 "return_mean": float(sums["reward"].mean()),
                 "per_step_mean": {k: float((sums[k] / n).mean()) for k in sums},
                 "action_std_mean": float(np.mean(rec["action_std"])) if rec["action_std"] else None,
+                "distance_mean_m": float(dist.mean()),  # root x,y distance from the start at the episode's last alive step
+                "distance_p10_p90_m": [float(dist.quantile(0.1)), float(dist.quantile(0.9))],
             }
             if mode == "deterministic":
                 L = int(length[0])
