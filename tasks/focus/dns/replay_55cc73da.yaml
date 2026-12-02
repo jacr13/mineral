@@ -1,0 +1,4 @@
+# Replay of run 55cc73da. See replay_bfbd82c7.yaml.
+run_dir: replay_in
+ckpts: [ckpt/best_rewards70.71.pth, ckpt/final.pth]
+episodes: 64
