@@ -1,0 +1,5 @@
+# The DiffNeuSim release's one-clip expert on dancejump (its own trainer and config, unchanged), then its own scorer.
+# Entry: scripts/focus/dns_expert.py (spawner --entry). Clip from the pc shared inputs.
+mode: train
+toml: mineral/cfgs/diffneusim/oneclip_dancejump.toml
+refs: diffneusim_clips/Transitions_mocap_mazen_c3d_dance_jumpinplace_poses.npz

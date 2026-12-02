@@ -1,0 +1,5 @@
+# The DiffNeuSim release's one-clip expert on kit348turn (its own trainer and config, unchanged), then its own scorer.
+# Entry: scripts/focus/dns_expert.py (spawner --entry). Clip from the pc shared inputs.
+mode: train
+toml: mineral/cfgs/diffneusim/oneclip_kit348.toml
+refs: diffneusim_clips/KIT_348_turn_right09_poses.npz

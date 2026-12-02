@@ -1,0 +1,5 @@
+# The DiffNeuSim release's one-clip expert on kit9run (its own trainer and config, unchanged), then its own scorer.
+# Entry: scripts/focus/dns_expert.py (spawner --entry). Clip from the pc shared inputs.
+mode: train
+toml: mineral/cfgs/diffneusim/oneclip_kit9.toml
+refs: diffneusim_clips/KIT_9_walking_run01_poses.npz
