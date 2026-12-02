@@ -1,6 +1,6 @@
 # FOCUS main arm (f_fix_ot__anneal) on DiffNeuSim, see kit8_f_fix_ot__anneal.yaml. Clips and demos: the pc shared inputs.
 # kit8 (stand, walk, stand), time-anchored OT (loss_time_sigma 48 frames) and the time observation.
-# Demos: the DiffNeuSim expert (16 trajectories). Cost on q[2:] + root linear velocity (scale 2) + the fibre lengths l_ce (obs 75-430, scale 0.33: their total weight ~ that of q). Random starts, actor lr 1e-3, seed 20, checkpoint every 120 epochs.
+# Demos: the DiffNeuSim expert (16 trajectories). Cost on q[2:] + root linear velocity (scale 1) + the fibre lengths l_ce (obs 75-430, scale 0.33: total weight ~ that of q). Random starts, actor lr 2e-3, seed 20, checkpoint every 120 epochs.
 task:
   name: DiffNeuSim
   env: {numEnvs: 256, env_name: kit8x, refs: diffneusim_clips/KIT_8_WalkingStraightForwards09_poses.npz, time_obs: true, reset: rsi, eval_reset: start}
@@ -11,10 +11,7 @@ agent:
   protocol_eval: true
   eval_every_steps: 500000
   save_eval_rollouts: false
-  shac:
-    max_epochs: 2442
-    max_agent_steps: 20000000
-    actor_optim_kwargs: {lr: 0.001}
+  shac: {max_epochs: 2442, max_agent_steps: 20000000}
   focus:
     demos: {path: experts/demos/DiffNeuSim_kit8x_t_demos.pt, n_trajs: 16}
     imitation_loss_type: ot
@@ -59,7 +56,7 @@ agent:
     loss_time_source: obs_phase
     bootstrap_episode_end: true
     loss_feature_scales: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0,
-      1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 2.0, 2.0, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33,
+      1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33,
       0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33,
       0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33,
       0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33, 0.33,
@@ -83,7 +80,7 @@ agent:
     critic_kwargs:
       mlp_kwargs:
         units: [64, 64]
-logdir: workdir/focus-dns-kit8x_t48_l2qv2lce_exp_rsi_lr1e3_s20/$(date +%Y%m%d-%H%M%S.%2N)
+logdir: workdir/focus-dns-kit8x_t48_l2qvlce_exp_rsi_s20/$(date +%Y%m%d-%H%M%S.%2N)
 wandb: {mode: offline}
 run: train_eval
 seed: 20
