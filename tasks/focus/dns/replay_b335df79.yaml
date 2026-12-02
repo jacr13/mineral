@@ -1,0 +1,7 @@
+# Replay of run b335df79: every saved checkpoint, from frame 0.
+run_dir: replay_in
+ckpts: [ckpt/epochs1320_steps10813k_rewards149.74.pth,ckpt/epochs1440_steps11796k_rewards168.43.pth,ckpt/epochs1560_steps12779k_rewards171.65.pth,ckpt/epochs1680_steps13762k_rewards169.17.pth,ckpt/epochs1800_steps14745k_rewards189.68.pth,ckpt/epochs1920_steps15728k_rewards187.62.pth,ckpt/epochs2040_steps16711k_rewards192.62.pth,ckpt/epochs2160_steps17694k_rewards199.84.pth,ckpt/epochs2280_steps18677k_rewards187.87.pth,ckpt/epochs2400_steps19660k_rewards200.09.pth,ckpt/final.pth]
+episodes: 64
+task:
+  env:
+    reset: start
