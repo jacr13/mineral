@@ -100,6 +100,14 @@ class FOCUS(SHAC):
         # (the phase-free best-of-K). Needs one demonstration that starts where the episodes start (reset on frame 0).
         _sig = self.focus_config.get("loss_time_sigma", None)
         self.loss_time_anchored = _sig not in (None, "null", "none")
+        # where a window state's demo frame comes from: "episode" (its episode step; episodes start on demo frame 0)
+        # or "obs_phase" (the raw last observation column is the clip phase in [0, 1), task.env.time_obs: the frame is
+        # phase * demo length; for episodes that start anywhere in the clip, e.g. reference-state init)
+        self.loss_time_source = self.focus_config.get("loss_time_source", "episode")
+        assert self.loss_time_source in ("episode", "obs_phase"), self.loss_time_source
+        # bootstrap V(s') when the env flags the end of an episode as a time limit (info["episode_end"]), in place of
+        # comparing the episode length with max_episode_length (episodes that start mid-clip end before it)
+        self.bootstrap_episode_end = bool(self.focus_config.get("bootstrap_episode_end", False))
         _dims = self.focus_config.get("loss_feature_dims", None)
         self.loss_feature_dims = None if _dims in (None, "null", "none") else [int(d) for d in _dims]
         self.actor_grad_estimator = self.focus_config.get("actor_grad_estimator", "pathwise")
@@ -352,6 +360,9 @@ class FOCUS(SHAC):
 
             obs = self._convert_obs(obs)
             real_obs = self._convert_obs(real_obs)
+            if self.loss_time_anchored and self.loss_time_source == "obs_phase":  # raw, before the normaliser
+                phase_raw = real_obs["obs"][:, -1].detach().clone()
+            episode_end = info.get("episode_end", None) if self.bootstrap_episode_end else None
 
             with torch.no_grad():
                 raw_rew = rew.clone()
@@ -382,7 +393,9 @@ class FOCUS(SHAC):
 
             for k, v in real_obs.items():
                 obs_window[k].append(v)
-            if self.loss_time_anchored:  # the state after this step is frame episode_lengths (before a done reset)
+            if self.loss_time_anchored and self.loss_time_source == "obs_phase":
+                time_window.append(phase_raw * self.demos["obs"]["obs"].shape[1])
+            elif self.loss_time_anchored:  # the state after this step is frame episode_lengths (before a done reset)
                 time_window.append(self.episode_lengths.detach().clone().to(self.device))
 
             done_env_ids = done.nonzero(as_tuple=False).squeeze(-1)
@@ -408,7 +421,11 @@ class FOCUS(SHAC):
                         if torch.isnan(obs_val).any() or torch.isinf(obs_val).any() or (torch.abs(obs_val) > 1e6).any():
                             nan_obs = True
                             break
-                    if nan_obs or self.episode_lengths[done_env_id] < self.max_episode_length:
+                    if episode_end is not None:
+                        truncated = bool(episode_end[done_env_id])
+                    else:
+                        truncated = bool(self.episode_lengths[done_env_id] >= self.max_episode_length)
+                    if nan_obs or not truncated:
                         next_values[i + 1, done_env_id] = 0.0
                         if self.actor_bootstrap == "next_state":
                             avg_next_values[i + 1, done_env_id] = 0.0

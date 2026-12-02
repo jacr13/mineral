@@ -95,12 +95,16 @@ def make_envs(config):
     num_envs = int(env_cfg.pop("numEnvs"))
     env_cfg.pop("env_name", None)  # a label for run names
     # set by the agents' protocol evaluation (agent._protocol_get_env), which runs under torch.no_grad: no effect here
+    is_protocol_eval = "no_grad" in env_cfg or "render" in env_cfg
     for k in ("no_grad", "render", "stochastic_init"):
         env_cfg.pop(k, None)
     horizon = int(env_cfg.pop("horizon"))
     task_toml = env_cfg.pop("task_file")
     refs = env_cfg.pop("refs")
     reset = env_cfg.pop("reset", "start")
+    eval_reset = env_cfg.pop("eval_reset", None)  # the protocol evaluation's reset (e.g. start, while training uses rsi)
+    if is_protocol_eval and eval_reset not in (None, "null", "none"):
+        reset = eval_reset
     time_obs = bool(env_cfg.pop("time_obs", False))
     overrides = {**STATE_ONLY_OVERRIDES, **{k: str(v) for k, v in (env_cfg.pop("settings", None) or {}).items()}}
     assert not env_cfg, f"unknown task.env keys {sorted(env_cfg)}"
