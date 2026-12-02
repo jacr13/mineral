@@ -923,7 +923,8 @@ class TimeAnchoredOT(nn.Module):
     states, with the ground cost plus a time prior ``((t_i - j) / sigma)^2`` (t_i: the demo frame the agent's state
     i corresponds to, its episode step; j: the demo frame). The agent side keeps mass 1/T per step (every step is
     charged); the demo side is KL-relaxed (``rho``), so the plan concentrates on the frames near t_i. ``sigma``
-    sets the timing tolerance (sigma -> inf: phase-free, the window vs the full demo; sigma -> 0: index-wise).
+    sets the timing tolerance (sigma -> inf: phase-free, the window vs the full demo; sigma = 0: time-indexed tracking,
+    each agent state against the demo frame of its time only, the objective of DiffMimic without its demo replay).
 
     The per-step cost is the GROUND cost under the plan (expected units, T * sum_j P_ij C_ij), the time prior only
     shapes the plan, so costs stay in the unit of the other criteria. The plan is detached (as FOCUS's OT plans).
@@ -963,7 +964,10 @@ class TimeAnchoredOT(nn.Module):
         t = sim_times.to(C.dtype).clamp(0, L - 1)[:, :, None]
         j = torch.arange(L, device=C.device, dtype=C.dtype)[None, None, :]
         with torch.no_grad():
-            P = self._plan(C.detach() + ((t - j) / self.sigma) ** 2)
+            if self.sigma == 0:  # time-indexed tracking: state i against demo frame t_i only (no alignment)
+                P = torch.zeros_like(C).scatter_(2, t.round().long(), 1.0 / T)
+            else:
+                P = self._plan(C.detach() + ((t - j) / self.sigma) ** 2)
         per_step_costs = (P * C).sum(-1) * T  # [B,T], ground cost under the plan
         loss = per_step_costs.mean()
         with torch.no_grad():

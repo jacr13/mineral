@@ -47,6 +47,15 @@ class ILD(SHAC):
         # velocities), i.e. the state part of the DFlex observation (without the previous action); the policy reads the
         # full observation
         self.feat_d = state_dims(full_cfg, self.obs_space, bool(self.ild_config.get("loss_state", True)))
+        # window mode, flat observations: the dimensions the Chamfer loss compares (null = the state part above) and
+        # their scales (as focus.loss_feature_dims / loss_feature_scales; e.g. DiffNeuSim, whose observation also holds
+        # the fibre lengths and the clock)
+        _dims = self.ild_config.get("loss_feature_dims", None)
+        self.loss_feature_dims = None if _dims in (None, "null", "none") else [int(d) for d in _dims]
+        _sc = self.ild_config.get("loss_feature_scales", None)
+        self.loss_feature_scales = None if _sc in (None, "null", "none") else [float(x) for x in _sc]
+        if self.loss_feature_scales is not None:
+            assert self.loss_feature_dims is not None and len(self.loss_feature_scales) == len(self.loss_feature_dims)
         self.full_cfg = full_cfg
         print(f"[ILD] expert state set: {int(valid.sum())} states from {N} demos")
         if str(self.ild_config.get("mode", "paper")) == "paper":
@@ -311,8 +320,15 @@ class ILD(SHAC):
         # Chamfer distance in a FIXED feature space: the normalised flat observation, or (dict observations) a
         # frozen copy of the actor encoder; a trainable encoder would let the loss collapse the features
         if "obs" in obs_window and len(obs_window) == 1:  # state part (DFlex obs end with the previous action)
-            d = self.state_d or obs_window["obs"].shape[-1]
-            obs_z, exp_z = obs_window["obs"][..., :d], obs_exp["obs"][..., :d].unsqueeze(0)
+            if self.loss_feature_dims is not None:
+                obs_z = obs_window["obs"][..., self.loss_feature_dims]
+                exp_z = obs_exp["obs"][..., self.loss_feature_dims].unsqueeze(0)
+                if self.loss_feature_scales is not None:
+                    sc = torch.tensor(self.loss_feature_scales, device=obs_z.device, dtype=obs_z.dtype)
+                    obs_z, exp_z = obs_z * sc, exp_z * sc
+            else:
+                d = self.state_d or obs_window["obs"].shape[-1]
+                obs_z, exp_z = obs_window["obs"][..., :d], obs_exp["obs"][..., :d].unsqueeze(0)
         else:
             frozen = deepcopy(self.actor_encoder).requires_grad_(False)
             B, H = next(iter(obs_window.values())).shape[:2]

@@ -1,0 +1,35 @@
+# kit8 baseline comparison (R33): same env as the FOCUS arm kit8_t48_l2qv_exp_rsi (random starts, eval from frame 0, time
+# observation, 256 worlds, 20M steps, checkpoint every 120 epochs); only the method differs.
+# ILD (the paper's ILD arm: SHAC learner, Chamfer loss, window mode), comparing the same features as the FOCUS arm.
+task:
+  name: DiffNeuSim
+  env: {numEnvs: 256, env_name: kit8t, refs: diffneusim_clips/KIT_8_WalkingStraightForwards09_poses.npz, time_obs: true, reset: rsi, eval_reset: start}
+agent:
+  name: ILD/DFlexAntSHAC
+  shac: {max_epochs: 2442, max_agent_steps: 20000000}
+  ild:
+    demos: {path: experts/demos/DiffNeuSim_kit8t_demos1.pt, n_trajs: 1}
+    mode: window
+    loss_feature_dims: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
+      32, 33, 34, 35, 36, 37, 41, 42, 43]
+    loss_feature_scales: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0,
+      1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+  network:
+    actor_kwargs:
+      mlp_kwargs:
+        units: [128, 64, 32]
+    critic_kwargs:
+      mlp_kwargs:
+        units: [64, 64]
+  ckpt_every: 120
+  +resume_ckpt: true
+  protocol_eval: true
+  eval_every_steps: 500000
+  save_eval_rollouts: false
+logdir: workdir/focus-dns-kit8_bl_ild_rsi_s20/$(date +%Y%m%d-%H%M%S.%2N)
+run: train_eval
+seed: 20
+spawner: {runtime: 12h}
+wandb: {mode: offline}
+sweep:
+  seed: [20]
