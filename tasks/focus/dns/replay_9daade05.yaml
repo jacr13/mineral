@@ -1,0 +1,7 @@
+# Replay of run 9daade05 (random starts, seed 20): every saved checkpoint, from frame 0.
+run_dir: replay_in
+ckpts: [ckpt/epochs1320_steps10813k_rewards156.49.pth,ckpt/epochs1440_steps11796k_rewards175.09.pth,ckpt/epochs1560_steps12779k_rewards180.75.pth,ckpt/epochs1680_steps13762k_rewards174.42.pth,ckpt/epochs1800_steps14745k_rewards183.67.pth,ckpt/epochs1920_steps15728k_rewards189.49.pth,ckpt/epochs2040_steps16711k_rewards194.70.pth,ckpt/epochs2160_steps17694k_rewards191.38.pth,ckpt/epochs2280_steps18677k_rewards185.35.pth,ckpt/epochs2400_steps19660k_rewards195.14.pth,ckpt/final.pth]
+episodes: 64
+task:
+  env:
+    reset: start
