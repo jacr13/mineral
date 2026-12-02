@@ -1,0 +1,7 @@
+# Replay of run ca8010ec (expert demos): every saved checkpoint, from frame 0.
+run_dir: replay_in
+ckpts: [ckpt/epochs1320_steps10813k_rewards111.37.pth,ckpt/epochs1440_steps11796k_rewards135.62.pth,ckpt/epochs1560_steps12779k_rewards131.24.pth,ckpt/epochs1680_steps13762k_rewards124.89.pth,ckpt/epochs1800_steps14745k_rewards149.27.pth,ckpt/epochs1920_steps15728k_rewards139.24.pth,ckpt/epochs2040_steps16711k_rewards142.77.pth,ckpt/epochs2160_steps17694k_rewards154.20.pth,ckpt/epochs2280_steps18677k_rewards151.27.pth,ckpt/epochs2400_steps19660k_rewards163.56.pth,ckpt/final.pth]
+episodes: 64
+task:
+  env:
+    reset: start
