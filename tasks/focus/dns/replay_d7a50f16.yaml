@@ -1,0 +1,7 @@
+# Replay of run d7a50f16 (best clip arm, seed 10): every saved checkpoint, from frame 0.
+run_dir: replay_in
+ckpts: [ckpt/epochs1320_steps10813k_rewards161.71.pth,ckpt/epochs1440_steps11796k_rewards170.46.pth,ckpt/epochs1560_steps12779k_rewards170.91.pth,ckpt/epochs1680_steps13762k_rewards166.35.pth,ckpt/epochs1800_steps14745k_rewards184.65.pth,ckpt/epochs1920_steps15728k_rewards191.22.pth,ckpt/epochs2040_steps16711k_rewards173.63.pth,ckpt/epochs2160_steps17694k_rewards186.51.pth,ckpt/epochs2280_steps18677k_rewards177.24.pth,ckpt/epochs2400_steps19660k_rewards196.76.pth,ckpt/final.pth]
+episodes: 64
+task:
+  env:
+    reset: start
