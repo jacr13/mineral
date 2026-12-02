@@ -1,0 +1,7 @@
+# Replay of run f14732b4: every saved checkpoint, from frame 0.
+run_dir: replay_in
+ckpts: [ckpt/epochs1320_steps10813k_rewards157.46.pth,ckpt/epochs1440_steps11796k_rewards178.76.pth,ckpt/epochs1560_steps12779k_rewards177.29.pth,ckpt/epochs1680_steps13762k_rewards181.91.pth,ckpt/epochs1800_steps14745k_rewards184.31.pth,ckpt/epochs1920_steps15728k_rewards176.40.pth,ckpt/epochs2040_steps16711k_rewards178.33.pth,ckpt/epochs2160_steps17694k_rewards167.99.pth,ckpt/epochs2280_steps18677k_rewards178.19.pth,ckpt/epochs2400_steps19660k_rewards183.97.pth,ckpt/final.pth]
+episodes: 64
+task:
+  env:
+    reset: start
