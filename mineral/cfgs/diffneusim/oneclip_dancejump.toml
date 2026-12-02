@@ -1,0 +1,87 @@
+# From neumovelab/diffneusim-experiments (tag son2026-v1, Apache-2.0): training_configs/oneclip/imitation_oneclip_21_dancejump_s2.toml,
+# unchanged. mineral's diffneusim suite reads its model, task and engine settings only (mineral/envs/diffneusim.py), with
+# STATE_ONLY_OVERRIDES on top; its [run] and [trainer] sections belong to the release's trainer and are not used.
+# A one-clip policy (21_dance_jumpinplace) on M356C-SRC: seed 2, 1,024 worlds, the 6,000-epoch schedule stopped at epoch 2,745 (cap 600 s), e5 on; --refs = that clip.
+# Settings: the run's recorded environment in the package's names; arguments: the run's own launch line.
+# Typed config (diffneusim-experiments/1), translated from the legacy task file by diffneusim_experiments.config.convert.
+schema = "diffneusim-experiments/1"
+name = "imitation_oneclip_21_dancejump_s2"
+
+[run]
+trainer = "imitation"  # trainer (task file key)
+path = "paper"  # DN_PATH
+seed = 2  # --seed
+envs = "fullbody"  # --envs
+algos = "sapo"  # --algos
+n_env = 1024  # --n-env
+steps_num = 32  # --steps-num
+epochs = 6000  # --epochs
+out_dir = "{out}/run"  # --out-dir
+save_ckpts = true  # SUITE_SAVE_CKPTS
+ckpt_every = 6000  # SUITE_SAVE_CKPTS_EVERY
+ckpt_at_wall_s = [30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330, 360, 390, 420, 450, 480, 510, 540, 570, 600]  # SUITE_CKPT_AT_WALL_S
+skip_eval_record = true  # SUITE_SKIP_DNREC
+heartbeat = "{out}/heartbeat"  # LEARN_HEARTBEAT
+heartbeat_max_s = 1000000000  # LEARN_HB_MAX_S
+stop_at = 2745  # LEARN_STOP_AT
+
+[run.debug]
+p4_check = false  # E0_P4_CHECK
+p4_stats = false  # E0_P4_STATS
+
+[model]
+build = "a944653edd64_mmfloor_rampsb3l_n6t12"  # D16_BODY
+case = "{case}"  # E0_MUSCLE_CASE
+dnmodel = "fullbody_contact_spinecoupled_fusedhand_ball_lspine_girdle_millard_stickspin_wrapvia_mtp60k25_trunkfix_toepair_n1_src.dnmodel"  # FULLBODY_DNMODEL
+qk = "fullbody_contact_spinecoupled_fusedhand_ball_lspine_girdle_millard_stickspin_wrapvia_mtp60k25_trunkfix_toepair_n1_src_qk.txt"  # FULLBODY_QK
+variant = "mm"  # X14_VARIANT
+
+[model.opt]
+fibre_newton_iters = 6  # ENGINE14_KFIB
+
+[model.opt.reset]
+millard_schedule = [[8, 0.002]]  # X14_MILLARD_EQUIL_SCHEDULE
+millard_f32 = true  # X14_MILLARD_RESET_F32
+
+[task]
+imitation = true  # DN_IMITATION
+control_hz = 100  # DN_CONTROL_HZ
+substeps = 5  # DN_SUBSTEPS
+episode_steps = 30000  # DN_EPISODE
+
+[task.mimic]
+on = true  # DN_IM_MIMIC
+ref = "{refs}"  # DN_REF
+rsi_no_noise = true  # DN_RSI_NO_NOISE
+
+[trainer]
+actor_units = [1024, 1024, 512]  # DN_ACTOR_UNITS
+critic_units = [512, 512]  # DN_CRITIC_UNITS
+out_bias = -1.5  # DN_OUT_BIAS
+action_grad_clip = 2.0  # DN_ACTION_GRAD_CLIP
+ema = true  # LEARN_EMA
+arm = "a1tf32"  # LEARN_ARM
+
+[trainer.sapo]
+freeze_critic_bptt = true  # SAPO_FREEZE_CRITIC_BPTT
+init_alpha = 0.1  # SAPO_INIT_ALPHA
+one_bootstrap = "1"  # SAPO_ONE_BOOTSTRAP
+
+[impl]
+fk_compile = true  # DN_FK_COMPILE
+fk_pointwise = true  # DN_FK_POINTWISE
+twist_compile = true  # DN_TWIST_COMPILE
+mimic_compile = true  # DN_MIMIC_COMPILE
+glue = true  # E0_ENV14_GLUE
+rew14 = true  # E0_ENV14_REW14
+rew14_skip_env_act = true  # E0_REW14_SKIP_ENV_ACT
+p3 = true  # E0_P3
+p4 = true  # E0_P4
+p4b = true  # E0_P4B
+p4_p3mode = "graph"  # E0_P4_P3MODE
+p4_out = "{out}/p4"  # P4_OUT
+levers = ["m1c"]  # E0SPEED_LEVERS
+engine14 = true  # E0_ENGINE14
+equil14 = true  # E0_ENV14_EQUIL14
+tree14 = "{root}"  # E0_TREE14
+critic_overlap = true  # --tw1-e5 (walking), --e5 (imitation)
