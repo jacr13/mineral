@@ -1,0 +1,7 @@
+# Replay of run efea62e3: every saved checkpoint, from frame 0.
+run_dir: replay_in
+ckpts: [ckpt/epochs1320_steps10813k_rewards181.45.pth,ckpt/epochs1440_steps11796k_rewards170.39.pth,ckpt/epochs1560_steps12779k_rewards174.67.pth,ckpt/epochs1680_steps13762k_rewards166.03.pth,ckpt/epochs1800_steps14745k_rewards198.02.pth,ckpt/epochs1920_steps15728k_rewards194.44.pth,ckpt/epochs2040_steps16711k_rewards187.65.pth,ckpt/epochs2160_steps17694k_rewards197.37.pth,ckpt/epochs2280_steps18677k_rewards193.01.pth,ckpt/epochs2400_steps19660k_rewards218.24.pth,ckpt/final.pth]
+episodes: 64
+task:
+  env:
+    reset: start
