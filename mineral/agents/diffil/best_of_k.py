@@ -950,10 +950,13 @@ class TimeAnchoredOT(nn.Module):
 
     def forward(self, sim_seq, expert, *, sim_times, sim_is_window=True, expert_lens=None):
         assert sim_is_window and sim_seq.shape[1] == self.T, (sim_seq.shape, self.T)
-        assert expert.dim() == 3 and expert.shape[0] == 1, "one demonstration trajectory [1, L, d]"
+        assert expert.dim() == 3, "demonstrations [N, L, d], all starting on the clip's first frame"
         B, T, _ = sim_seq.shape
-        L = expert.shape[1]
-        Y = expert.detach().expand(B, L, -1)
+        N, L = expert.shape[0], expert.shape[1]
+        if N == 1:
+            Y = expert.detach().expand(B, L, -1)
+        else:  # several demonstrations of the same clip: each env's window against one drawn at random (per call)
+            Y = expert.detach()[torch.randint(0, N, (B,), device=expert.device)]
         # mean over dims for L2 / Huber in expected units, as OTSinkhornCriterion (cosine is unchanged)
         C, _ = ground_cost_matrix(sim_seq, Y, cost_type=self.cost_type, huber_delta=self.huber_delta,
                                   mean_over_dims=self.mean_over_dims)  # [B,T,L]
