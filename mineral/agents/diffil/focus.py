@@ -110,6 +110,12 @@ class FOCUS(SHAC):
         self.bootstrap_episode_end = bool(self.focus_config.get("bootstrap_episode_end", False))
         _dims = self.focus_config.get("loss_feature_dims", None)
         self.loss_feature_dims = None if _dims in (None, "null", "none") else [int(d) for d in _dims]
+        # per-dimension scale of the (normalised) features the cost compares, one per loss_feature_dims entry (null = 1):
+        # for the L2 cost a scale s weighs that dimension's squared error by s^2
+        _sc = self.focus_config.get("loss_feature_scales", None)
+        self.loss_feature_scales = None if _sc in (None, "null", "none") else [float(x) for x in _sc]
+        if self.loss_feature_scales is not None:
+            assert self.loss_feature_dims is not None and len(self.loss_feature_scales) == len(self.loss_feature_dims)
         self.actor_grad_estimator = self.focus_config.get("actor_grad_estimator", "pathwise")
         # Bootstrap of the actor's return (writer request R19, 2026-11-25). "next_state": the value of s_{i+1} after the
         # action of step i, zero after a fall and the critic's value of the terminal state at a time-out, for the min
@@ -468,6 +474,10 @@ class FOCUS(SHAC):
         if self.loss_feature_dims is not None:  # match on these feature dimensions only (actor and critic see all)
             obs_z = obs_z[..., self.loss_feature_dims]
             exp_z = exp_z[..., self.loss_feature_dims]
+        if self.loss_feature_scales is not None:
+            sc = torch.tensor(self.loss_feature_scales, device=obs_z.device, dtype=obs_z.dtype)
+            obs_z = obs_z * sc
+            exp_z = exp_z * sc
 
         self.timer.start("train/compute_actor_loss/loss_fn")
         if self.loss_time_anchored:

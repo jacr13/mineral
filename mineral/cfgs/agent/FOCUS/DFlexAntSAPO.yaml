@@ -48,6 +48,7 @@ focus:
   loss_use_huber_speedup: false
   loss_mlp_features_dim: null
   loss_feature_dims: null # list of feature indices the imitation cost uses (null = all)
+  loss_feature_scales: null # per-dim scale of the compared features, one per loss_feature_dims entry (L2 weight = scale^2)
   loss_time_sigma: null # time-anchored OT against the whole demo: prior width in demo frames (null = phase-free best-of-K)
   loss_time_rho: 0.05 # its demo-side marginal relaxation
   loss_time_source: episode # episode | obs_phase (the clip phase, last observation column)
