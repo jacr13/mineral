@@ -1,0 +1,7 @@
+# Replay of run 49ebdf22 (random starts); evaluation from frame 0 (its eval_reset).
+run_dir: replay_in
+ckpts: [ckpt/best_rewards210.14.pth, ckpt/final.pth]
+episodes: 64
+task:
+  env:
+    reset: start
