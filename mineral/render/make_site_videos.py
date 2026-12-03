@@ -194,7 +194,8 @@ def render_job(task, method, sigma, args, sel):
                                         logdir=str(logdir) if logdir else None, label=method,
                                         n_bodies=args.bodies if multi else 1, spacing=args.spacing, style=style,
                                         steps=cs["steps"], stride=cs["stride"], fps=cs["fps"],
-                                        size=tuple(args.size))
+                                        size=tuple(args.size),
+                                        root_demos=str(REPO / DEMOS[task]) if demos and sigma != "0" else None)
             info = {k: v for k, v in info.items() if k not in ("run_cfg",)}
             out = dict(rec, file=f"{task}/{method}/{name}.mp4", multi=multi, rollout=info,
                        wall_seconds=round(time.time() - t0, 1))
@@ -262,11 +263,15 @@ def write_readme(out, doc):
         "  `_noisy_demos/`). The pose is the exact forward kinematics of each observation; the root translation, which",
         "  the observation does not contain, is integrated from the observed root velocity (checked against true",
         "  rollouts: < 4 cm error over 10 s). With noise the integrated root, like the pose, carries the noise.",
+        "  The return listed for a demonstration is the episode return stored in the file (the noisy copies keep the",
+        "  clean rewards).",
         "* **Policies**: `ckpt/final.pth` of the best seed (highest deterministic eval return in",
         "  `results/data/snapshot_p3main.tsv`, i.e. mean of `scores.json: eval_scores/episode_rewards`, among runs that",
         "  reached the budget; seeds launched twice: latest launch), rolled out deterministically with the agent's own",
         "  `protocol_act` in the protocol's evaluation env (noise-free, stochastic_init, seed = run seed + 12345).",
-        "  Policies trained on noisy demonstrations are evaluated in the same clean env.",
+        "  Policies trained on noisy demonstrations are evaluated in the same clean env. `clip_returns` in",
+        "  `index.json` is each rendered body's return over the clip's 600 steps only; `clip_resets` counts falls",
+        "  (early termination resets the body to its start, which is visible in the clip).",
         "",
         "Regenerate (from the FOCUS code repository root, run files downloaded to the supervisor results folder):",
         "",

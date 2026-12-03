@@ -346,6 +346,9 @@ ROOT_VEL_FROM_OBS = {
     "cartpoleswingup": {},
 }
 
+# joint_q slice of the root quaternion (free-joint models)
+ROOT_QUAT = {"ant": (3, 7), "humanoid": (3, 7), "snu_humanoid": (3, 7)}
+
 DT = 1.0 / 60.0  # every DFlex env steps at 60 Hz (self.dt); the demonstrations hold one observation per step
 
 
@@ -382,6 +385,13 @@ def set_joint_q_from_obs(env, obs, env_name, root=None):
         val = obs[:, slice(s0, s1)]
         n = min(tgt_w, val.shape[1])
         jq[:, d0 : d0 + n] = val[:, :n]
+    if env_name in ROOT_QUAT:
+        # The root orientation is observed as a quaternion. FK with a non-unit quaternion scales the whole body
+        # (quat_rotate multiplies by |q|^2), which noisy demonstrations would otherwise show as a growing or
+        # shrinking body; normalise it as the simulator's own integration keeps it (a no-op on clean data).
+        q0, q1 = ROOT_QUAT[env_name]
+        q = jq[:, q0:q1]
+        jq[:, q0:q1] = q / q.norm(dim=-1, keepdim=True).clamp_min(1e-8)
     for qi, x in (root or {}).items():
         jq[:, qi] = x
 
@@ -394,8 +404,13 @@ def load_demos(path):
 
 
 def frames_from_demo(env, env_name, demos_path, n_steps, traj=0, device="cpu", style="capsule",
-                     n_bodies=1, spacing=2.0, stride=1, bones=None, move_root=True):
-    """Kinematic replay of demonstration trajectories ``traj .. traj + n_bodies - 1`` (one per body)."""
+                     n_bodies=1, spacing=2.0, stride=1, bones=None, move_root=True, root_demos=None):
+    """Kinematic replay of demonstration trajectories ``traj .. traj + n_bodies - 1`` (one per body).
+
+    ``root_demos``: take the integrated root translation from these demonstrations instead (the clean file a noisy
+    copy was made from: the translation is not observed, so the noise added to the observations should not move the
+    body over the ground; integrating noisy velocities would add a random walk that is not in the data).
+    """
     obs, acts, lengths = load_demos(demos_path)
     trajs = list(range(traj, traj + n_bodies))
     if trajs[-1] >= obs.shape[0]:
@@ -403,7 +418,10 @@ def frames_from_demo(env, env_name, demos_path, n_steps, traj=0, device="cpu", s
     n = min([n_steps] + [int(lengths[i]) for i in trajs])
     o = obs[trajs, :n].to(device)
     a = None if acts is None else acts[trajs, :n].float().to(device)
-    root = integrate_root(o, env_name) if move_root else {}
+    root = {}
+    if move_root:
+        ro = o if root_demos is None else load_demos(root_demos)[0][trajs, :n].to(device)
+        root = integrate_root(ro, env_name)
     shapes = ShapeSet(env.model, env.num_envs)
     offsets = lateral_offsets(env, n_bodies, spacing)
 

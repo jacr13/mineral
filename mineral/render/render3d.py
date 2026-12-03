@@ -192,23 +192,29 @@ def _r(x, nd=4):
 def frame_payload(frame, n_bodies=1, y_shift=0.0):
     """One Frame -> JSON-ready dict; also the camera target (centre of the bodies)."""
     sh = np.array([0.0, y_shift, 0.0])
+    # JSON has no NaN: one non-finite value would blank a whole sprite sheet, so non-finite parts are dropped
+    ok = lambda *xs: all(np.all(np.isfinite(np.asarray(x, dtype=float))) for x in xs)
     caps = [[_r(p0[0]), _r(p0[1] + y_shift), _r(p0[2]), _r(p1[0]), _r(p1[1] + y_shift), _r(p1[2]), _r(r)]
-            for p0, p1, r in frame.segs]
-    boxes = [[*(_r(v) for v in (c + sh)), *(_r(v, 5) for v in q), *(_r(v) for v in h)] for c, q, h in frame.boxes]
+            for p0, p1, r in frame.segs if ok(p0, p1, r)]
+    boxes = [[*(_r(v) for v in (c + sh)), *(_r(v, 5) for v in q), *(_r(v) for v in h)]
+             for c, q, h in frame.boxes if ok(c, q, h)]
     lines = []
     for pl, act in frame.muscles or []:
-        lines.append([[[_r(x), _r(y + y_shift), _r(z)] for x, y, z in pl], _r(act, 3)])
-    bones = [[int(b), name, [_r(v) for v in p], [_r(v, 5) for v in q]] for b, name, p, q in (frame.bones or [])]
+        if ok(pl, act):
+            lines.append([[[_r(x), _r(y + y_shift), _r(z)] for x, y, z in pl], _r(act, 3)])
+    bones = [[int(b), name, [_r(v) for v in p], [_r(v, 5) for v in q]]
+             for b, name, p, q in (frame.bones or []) if ok(p, q)]
     if n_bodies > 1 or not caps:
         # several bodies: the middle of the row; a bone view: the pelvis (a mean over bone origins drifts toward
         # whichever limb is extended, so the figure slides around the frame)
-        c = frame.roots.mean(0)
+        r = frame.roots[np.isfinite(frame.roots).all(1)]
+        c = r.mean(0) if len(r) else np.zeros(3)
         centre = [_r(c[0]), _r(c[2])]
     else:
         # Track the body in BOTH x and z. Tracking x alone and looking at z=0 means a policy that drifts sideways
         # walks away from the camera, and clips of different methods end up at different apparent scales.
-        pts = np.array([[c[0], c[2]] for c in caps] + [[c[3], c[5]] for c in caps])
-        centre = [_r(pts[:, 0].mean()), _r(pts[:, 1].mean())]
+        pts = np.array([[c[0], c[2]] for c in caps] + [[c[3], c[5]] for c in caps]).reshape(-1, 2)
+        centre = [_r(pts[:, 0].mean()), _r(pts[:, 1].mean())] if len(pts) else [0.0, 0.0]
     return {"caps": caps, "boxes": boxes, "lines": lines, "bones": bones, "c": centre}
 
 
@@ -590,7 +596,8 @@ def render_video(frame_sets, labels, out_path, env_name, n_bodies=1, spacing=2.0
 
 
 def render_clip(env_name, out_path, demos=None, logdir=None, label=None, n_bodies=1, spacing=2.0, style=None,
-                steps=600, stride=2, fps=30, size=(640, 360), traj=0, device="cpu", show_labels=False):
+                steps=600, stride=2, fps=30, size=(640, 360), traj=0, device="cpu", show_labels=False,
+                root_demos=None):
     """Roll out (demo or policy) and render one single-method clip. Returns the rollout info dict."""
     import time
 
@@ -612,8 +619,11 @@ def render_clip(env_name, out_path, demos=None, logdir=None, label=None, n_bodie
         bones = snu_bones.load_bones(env, device)
     if demos:
         frames, _, info = rr.frames_from_demo(env, env_name, demos, steps, traj, device, style=style,
-                                              n_bodies=n_bodies, spacing=spacing, stride=stride, bones=bones)
+                                              n_bodies=n_bodies, spacing=spacing, stride=stride, bones=bones,
+                                              root_demos=root_demos)
         info["source"] = "demo"
+        if root_demos:
+            info["root_from"] = str(root_demos)
     else:
         frames, _, info = rr.frames_from_policy(env, logdir, steps, device, style=style, n_bodies=n_bodies,
                                                 spacing=spacing, stride=stride, bones=bones)
@@ -642,6 +652,8 @@ def main():
     ap.add_argument("--bodies", type=int, default=1, help="bodies side by side (parallel envs / demo trajectories)")
     ap.add_argument("--spacing", type=float, default=2.0, help="lateral distance between bodies (m)")
     ap.add_argument("--traj", type=int, default=0, help="first demonstration trajectory")
+    ap.add_argument("--root-demos", default=None,
+                    help="demonstrations to integrate the root translation from (the clean file of a noisy copy)")
     ap.add_argument("--steps", type=int, default=600, help="simulation steps (60 Hz)")
     ap.add_argument("--stride", type=int, default=2, help="render every k-th step (2 at 30 fps = real time)")
     ap.add_argument("--fps", type=int, default=30)
@@ -655,7 +667,7 @@ def main():
     info = render_clip(args.env, args.out, demos=args.demos, logdir=args.logdir, label=args.label,
                        n_bodies=args.bodies, spacing=args.spacing, style=args.style, steps=args.steps,
                        stride=args.stride, fps=args.fps, size=(w, h), traj=args.traj, device=args.device,
-                       show_labels=args.labels)
+                       show_labels=args.labels, root_demos=args.root_demos)
     print(json.dumps({k: v for k, v in info.items() if k != "run_cfg"}, indent=1, default=str))
     print(f"wrote {args.out}")
 
