@@ -138,7 +138,8 @@ def main():
     # Core ablations rerun on the main arm (Joao 2026-11-29): each against the main arm, same seeds (Table 2 on the main
     # arm); and the main arm run twice (p6rerun vs p3main: same configuration, seeds and commit), its rerun noise floor.
     for arm in sorted({a for _, a in main_ if a.startswith('f_fix_ab_') and a.endswith('__anneal')}):
-        for t in TASKS4:
+        # the survival control (R32 (1)) ran on all six tasks (writer R35 (1)); the other ablations on four
+        for t in (TASKS6 if arm == 'f_fix_ab_alive__anneal' else TASKS4):
             comps.append(('mainablation', t, arm, M, main_.get((t, arm)), main_.get((t, M))))
     rr = load('p6rerun') if os.path.exists(os.path.join(table.DATA, 'snapshot_p6rerun.tsv')) else {}
     for t in TASKS6:

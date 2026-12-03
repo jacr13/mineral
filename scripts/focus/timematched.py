@@ -34,6 +34,9 @@ FOCUS = 'f_fix_ot__anneal'
 BASELINES = ['bl_gaifo_tuned', 'bl_gail_tuned', 'bl_maad_tuned', 'bl_dac', 'bl_opolo', 'bl_pwil_tuned', 'bl_ild_tuned',
              'bl_diffmimic']
 TASKS = paired.TASKS6
+# Baselines without a __tm arm (their step-budget runs already last past FOCUS's time, R25): read at T from the
+# step-budget runs themselves (writer R35 (3), 3 Dec), same rules and macros as the __tm arms
+STEP_BASELINES = ['bl_lwail', 'bl_oops_tuned']
 
 
 def rows(name):
@@ -48,7 +51,7 @@ def load():
         cur[r['run_id']].append((int(r['agent_steps']), float(r['return_raw']), float(r['train_seconds'])))
     out = collections.defaultdict(dict)
     for r in rows('snapshot_p3main.tsv'):
-        if r['batch'] != 'p3main' or not (r['arm'] == FOCUS or r['arm'].endswith('__tm')):
+        if r['batch'] != 'p3main' or not (r['arm'] == FOCUS or r['arm'].endswith('__tm') or r['arm'] in STEP_BASELINES):
             continue
         task, fin = r['task'], int(r['agent_steps'])
         pts = sorted(p for p in cur.get(r['run_id'], []) if p[0] < fin)
@@ -94,8 +97,8 @@ def main():
         T = min(hours(r, tim[(task, FOCUS)])[-1] for r in foc.values())
         vals[f'tm:{task}:budget_hours'] = f'{T:.2f}'
         foc_at = {s: at(r, tim[(task, FOCUS)], T)[0] for s, r in foc.items()}
-        for bl in BASELINES:
-            cell = runs.get((task, bl + '__tm'), {})
+        for bl in BASELINES + STEP_BASELINES:
+            cell = runs.get((task, bl if bl in STEP_BASELINES else bl + '__tm'), {})
             if not cell:
                 continue
             res = {s: at(r, tim[(task, bl)], T) for s, r in cell.items()}

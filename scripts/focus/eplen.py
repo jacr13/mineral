@@ -26,11 +26,15 @@ sys.path.insert(0, HERE)
 import table  # noqa: E402
 
 FULL = 1000  # episode length of every DFlex task here (Hopper, Ant, Humanoid, SNU Humanoid, HalfCheetah)
+FULL_LEN = {'cartpoleswingup': 240}  # CartPole Swing-Up episodes are 240 steps
 CELLS = [(t, 'f_ab_rew_neg') for t in ('hopper', 'ant', 'humanoid', 'snu_humanoid')] + [
     ('ant', 'f_main_ot'), ('cheetah', 'f_main_ot'), ('humanoid', 'f_ab_demos1')]
 # R27 (3), 30 Nov: the main arm on the five DFlex tasks and its few-demonstration arms on the four tasks of that study
 CELLS += [(t, 'f_fix_ot__anneal') for t in ('hopper', 'ant', 'humanoid', 'snu_humanoid', 'cheetah')] + [
     (t, f'f_fix_demos{n}__anneal') for n in (1, 2, 4, 16) for t in ('hopper', 'ant', 'humanoid', 'snu_humanoid')]
+# R35 (2), 3 Dec: the survival control (constant reward) on the six tasks: does it learn to keep the episode going?
+CELLS += [(t, 'f_fix_ab_alive__anneal') for t in ('hopper', 'ant', 'humanoid', 'snu_humanoid', 'cheetah',
+                                                    'cartpoleswingup')]
 CACHE = os.path.join(table.DATA, 'eplen_p3main.tsv')
 COLS = ['run_id', 'task', 'arm', 'seed', 'episodes', 'mean_len', 'full']
 
@@ -50,7 +54,7 @@ def main():
         if os.path.exists(p):
             L = np.array(json.load(open(p))['eval_scores/episode_lengths'], float)
             cache[r['run_id']] = dict(run_id=r['run_id'], task=t, arm=a, seed=s, episodes=len(L),
-                                      mean_len=f'{L.mean():.1f}', full=int((L >= FULL).sum()))
+                                      mean_len=f'{L.mean():.1f}', full=int((L >= FULL_LEN.get(t, FULL)).sum()))
         elif r['run_id'] not in cache:
             missing.append(r['run_id'])
     if missing:
