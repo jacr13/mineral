@@ -172,7 +172,9 @@ p3main:
          # R32 (2) (Joao 2026-11-30, option b): trained without early termination, evaluated with it; Ant and Humanoid
          f_fix_ot__anneal__noterm, bl_lwail__noterm, bl_opolo__noterm, bl_dac__noterm, bl_ild_tuned__noterm,
          # R34 (c) (Joao 2026-12-03): L2 ground cost + exp mapping together on the main arm, six tasks (one set of defaults?)
-         f_fix_ab_l2_exp__anneal]
+         f_fix_ab_l2_exp__anneal,
+         # the alignment rows on L2 + exp too (Joao 2026-12-03: main table, DTW and no-align on L2 + exp, no rerun)
+         f_fix_dtw_l2_exp__anneal, f_fix_noalign_l2_exp__anneal]
 
 # Second batch of the main arm (Joao 2026-11-29): same configuration, seeds and commit as p3main's f_fix_ot__anneal,
 # run again, so the rerun noise floor (R3 / R26 (3)) is measured on the main arm.
@@ -214,7 +216,9 @@ p3time:
   arms: [bl_gaifo_tuned, bl_maad_tuned, bl_dac, bl_opolo, bl_pwil_tuned, bl_lwail, bl_oops_tuned, bl_ild_tuned,
          bl_diffmimic, bl_bco, bl_gail_tuned, bl_bc, f_main_ot, f_main_dtw, f_main_noalign,
          # the main arm and its variants (writer R26, 2026-11-29): their RTX 3090 hours
-         f_fix_ot__anneal, f_fix_dtw__anneal, f_fix_noalign__anneal]
+         f_fix_ot__anneal, f_fix_dtw__anneal, f_fix_noalign__anneal,
+         # the L2 + exp main arm and its alignment variants (Joao 2026-12-03)
+         f_fix_ab_l2_exp__anneal, f_fix_dtw_l2_exp__anneal, f_fix_noalign_l2_exp__anneal]
 
 # Phase 4 item 4 (2026-11-21): zeroth-order FOCUS. New code commit (one loss builder for FOCUS, FOCUS-PPO and
 # FOCUS-SAC), so the batch has its own control f_main_ot at that commit.

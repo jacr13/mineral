@@ -229,6 +229,9 @@ F_ARMS['f_fix_ab_cost_chamfer'] = dict(_N, actor_bootstrap='next_state', imitati
 # L2 ground cost + exp reward mapping together (Joao 2026-12-03): the loss defaults of the DiffNeuSim arm (R34); if it
 # matches cosine + log_exp on DFlex, one set of defaults holds everywhere and only the time-anchored OT differs there
 F_ARMS['f_fix_ab_l2_exp'] = dict(_N, actor_bootstrap='next_state', loss_ot_cost_type='l2', critic_reward_mapping='exp')
+# and its alignment variants with the same two changes (Joao 2026-12-03: main table and alignment rows on L2 + exp)
+F_ARMS['f_fix_dtw_l2_exp'] = dict(F_ARMS['f_fix_dtw'], loss_ot_cost_type='l2', critic_reward_mapping='exp')
+F_ARMS['f_fix_noalign_l2_exp'] = dict(F_ARMS['f_fix_noalign'], loss_ot_cost_type='l2', critic_reward_mapping='exp')
 # ordering test (p5order): positions-only matching; f_main_ot (all features) is the control
 F_ARMS['f_pos_ot'] = dict(_N, _positions=True)
 F_ARMS['f_pos_dtw'] = dict(_N, _positions=True, imitation_loss_type='softdtw')
