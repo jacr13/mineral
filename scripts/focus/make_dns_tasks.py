@@ -7,6 +7,8 @@ Methods (the env is the same for all: random starts, evaluation from frame 0, ti
   focuspaper  FOCUS with the paper's loss (best-of-8 random crops, cosine, log_exp, dims 0-74)      <- kit8_bl_focuspaper_rsi
   index       time-indexed tracking (sigma 0), otherwise as focus                                   <- kit8_bl_index_rsi
   ild         ILD (SHAC, Chamfer, window mode) on the same features as focus                        <- kit8_bl_ild_rsi
+  opolo       OPOLO (SAC), the paper's arm, discriminator on the same features (il_state_dims)      <- kit8_bl_opolo_rsi
+  lwail       LWAIL (DDPG), the paper's arm, on the same features (il_state_dims)                    <- kit8_bl_lwail_rsi
 For a clip, only the clip file, the release's one-clip task file (the same settings for every clip but its name), the
 demos (made from the clip with the time column) and the run names change.
 """
@@ -27,7 +29,8 @@ CLIPS = {
     "jumpingtwist": ("Transitions_mocap_mazen_c3d_jumpingtwist_stand_poses.npz", "oneclip_jumpingtwist.toml"),
 }
 METHODS = {"focus": "kit8_t48_l2qv_exp_rsi_s10.yaml", "focuspaper": "kit8_bl_focuspaper_rsi_s10.yaml",
-           "index": "kit8_bl_index_rsi_s10.yaml", "ild": "kit8_bl_ild_rsi_s10.yaml"}
+           "index": "kit8_bl_index_rsi_s10.yaml", "ild": "kit8_bl_ild_rsi_s10.yaml",
+           "opolo": "kit8_bl_opolo_rsi_s10.yaml", "lwail": "kit8_bl_lwail_rsi_s10.yaml"}
 SEEDS = (10, 20, 30)
 
 
@@ -45,7 +48,7 @@ def main():
                 c = yaml.safe_load(yaml.safe_dump(base))
                 env = c["task"]["env"]
                 env.update(env_name=tag, refs=f"diffneusim_clips/{clip}", task_file=f"mineral/cfgs/diffneusim/{toml}")
-                learner = c["agent"].get("focus") or c["agent"].get("ild")
+                learner = c["agent"].get("focus") or c["agent"].get("ild") or c["agent"].get("il") or c["agent"].get("lwail")
                 learner["demos"]["path"] = demos_name(tag)
                 c["seed"], c["sweep"] = s, {"seed": [s]}
                 name = f"{tag}_{m}_s{s}"

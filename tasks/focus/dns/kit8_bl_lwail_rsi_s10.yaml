@@ -1,0 +1,41 @@
+# kit8 baseline comparison (R33): same env as the FOCUS arm kit8_t48_l2qv_exp_rsi (random starts, eval from frame 0, time
+# observation, 256 worlds, 20M steps); only the method differs.
+# LWAIL (the paper's LWAIL arm, humanoid_bl_lwail: DDPG learner, state_state critic), on the FOCUS arm's features
+# (il_state_dims: q[2:] + root linear velocity).
+task:
+  name: DiffNeuSim
+  env: {numEnvs: 256, env_name: kit8t, refs: diffneusim_clips/KIT_8_WalkingStraightForwards09_poses.npz, time_obs: true, reset: rsi, eval_reset: start}
+agent:
+  name: LWAIL/DFlexAnt
+  ddpg: {max_agent_steps: 20000000}
+  network:
+    actor_kwargs:
+      mlp_kwargs:
+        units: [256, 128]
+    critic_kwargs:
+      mlp_kwargs:
+        units: [128, 128]
+  lwail:
+    demos: {path: experts/demos/DiffNeuSim_kit8t_demos1.pt, n_trajs: 1, subsample_factor: 1}
+    input_type: state_state
+    discriminator:
+      mlp_kwargs:
+        units: [128, 128]
+      iters: 40
+    expert_batch_size: 4000
+    policy_batch_size: 4000
+    gp_coef: 10
+    minus: true
+  ckpt_every: -1
+  +resume_ckpt: true
+  protocol_eval: true
+  eval_every_steps: 500000
+il_state_dims: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33,
+  34, 35, 36, 37, 41, 42, 43]
+logdir: workdir/focus-dns-kit8_bl_lwail_rsi_s10/$(date +%Y%m%d-%H%M%S.%2N)
+run: train_eval
+seed: 10
+spawner: {runtime: 12h}
+wandb: {mode: offline}
+sweep:
+  seed: [10]

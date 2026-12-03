@@ -74,5 +74,7 @@ resume_from: null  # continue training from a resume checkpoint: a path, or 'aut
 resume_exit_code: 0  # exit status when the job clock stopped training before its budget (75 for the supervisor's resumable runs)
 max_runtime: null  # e.g. "2-00:00:00" or "6h"
 
+# IL baselines: observation coordinates their discriminators / inverse models / matching costs compare (null = as the task)
+il_state_dims: null
 seed: 42
 torch_deterministic: False  # force the usage of deterministic algorithms in PyTorch

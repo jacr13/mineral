@@ -27,6 +27,12 @@ def state_dims(full_cfg, obs_space, enabled=False):
     ``state_obs: true`` the discriminators, inverse models and matching costs read only the state part, as MENTOR
     does (ILD then fails on Humanoid: its Chamfer cost matched the expert's previous actions).
     """
+    # an explicit list of observation dimensions (top-level il_state_dims): the coordinates the discriminators, inverse
+    # models and matching costs compare, whatever the task (e.g. DiffNeuSim, whose observation also holds the fibre
+    # lengths and the clock); the policy still reads the full observation
+    dims = full_cfg.get('il_state_dims', None)
+    if dims not in (None, 'null', 'none'):
+        return [int(i) for i in dims]
     if not enabled or 'obs' not in obs_space or full_cfg.task.name != 'DFlex':
         return None
     from ..diffil.mentor_sim import SPECS
@@ -38,11 +44,18 @@ def state_dims(full_cfg, obs_space, enabled=False):
 
 
 def slice_obs(obs, d):
-    return obs if d is None else {**obs, 'obs': obs['obs'][..., :d]}
+    """d: None (the whole observation), an int (its leading d coordinates) or a list of coordinates."""
+    if d is None:
+        return obs
+    if isinstance(d, (list, tuple)):
+        return {**obs, 'obs': obs['obs'][..., list(d)]}
+    return {**obs, 'obs': obs['obs'][..., :d]}
 
 
 def sliced_space(obs_space, d):
-    return obs_space if d is None else {**obs_space, 'obs': (d,)}
+    if d is None:
+        return obs_space
+    return {**obs_space, 'obs': (len(d),) if isinstance(d, (list, tuple)) else (d,)}
 
 
 def finite_rows(*obs):

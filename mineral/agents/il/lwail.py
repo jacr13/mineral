@@ -123,7 +123,7 @@ class LWAIL(DDPG):
             suffix = f"_s{self.state_d}" if self.state_d else ""
             icvf_path = self.lwail_config.get("icvf_path", None) or f"icvf_model/dflex_{env_name}{suffix}.pt"
 
-            obs_dim = self.state_d or self.obs_space["obs"][0]
+            obs_dim = (len(self.state_d) if isinstance(self.state_d, list) else self.state_d) or self.obs_space["obs"][0]
             icvf_pretrain_config = dict(self.lwail_config.get("icvf_pretrain", {}))
             self.phi_net = load_or_pretrain_icvf(
                 self.env,

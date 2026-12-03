@@ -323,7 +323,7 @@ def load_or_pretrain_icvf(env, obs_dim, hidden_dims, icvf_path, device, pretrain
         )
         observations = collect_random_rollout(env, rollout_len, device)
         if state_dims is not None:
-            observations = observations[..., :state_dims]
+            observations = observations[..., list(state_dims)] if isinstance(state_dims, list) else observations[..., :state_dims]
         value_net = train_icvf(observations, hidden_dims=hidden_dims, **pretrain_kwargs)
         phi_net = value_net.nets[0].phi_net
         if icvf_path:
