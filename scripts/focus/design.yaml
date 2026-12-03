@@ -170,7 +170,9 @@ p3main:
          # R32 (Joao 2026-11-30): expert-review controls on the main arm: survival (six tasks), ILD cost (four tasks)
          f_fix_ab_alive__anneal, f_fix_ab_cost_chamfer__anneal,
          # R32 (2) (Joao 2026-11-30, option b): trained without early termination, evaluated with it; Ant and Humanoid
-         f_fix_ot__anneal__noterm, bl_lwail__noterm, bl_opolo__noterm, bl_dac__noterm, bl_ild_tuned__noterm]
+         f_fix_ot__anneal__noterm, bl_lwail__noterm, bl_opolo__noterm, bl_dac__noterm, bl_ild_tuned__noterm,
+         # R34 (c) (Joao 2026-12-03): L2 ground cost + exp mapping together on the main arm, six tasks (one set of defaults?)
+         f_fix_ab_l2_exp__anneal]
 
 # Second batch of the main arm (Joao 2026-11-29): same configuration, seeds and commit as p3main's f_fix_ot__anneal,
 # run again, so the rerun noise floor (R3 / R26 (3)) is measured on the main arm.
