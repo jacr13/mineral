@@ -442,17 +442,34 @@ document.title = "done";
 """
 
 
-def _shoot(chrome, page, png, width, height, timeout=1800):
-    subprocess.run(
-        [chrome, "--headless=new", "--no-sandbox", "--disable-gpu",
-         "--enable-unsafe-swiftshader", "--allow-file-access-from-files",
-         "--hide-scrollbars", "--virtual-time-budget=600000",
-         f"--screenshot={png}", f"--window-size={width},{height}",
-         f"file://{page}"],
-        check=False, capture_output=True, timeout=timeout)
-    if not os.path.exists(png):
-        raise RuntimeError(f"chromium produced no screenshot for {page}")
-    return png
+def _shoot(chrome, page, png, width, height, timeout=300, retries=2):
+    """Screenshot one sheet. Headless SwiftShader Chromium occasionally hangs on a page it renders fine on a second
+    try, so a sheet that is not done within ``timeout`` seconds is killed (with its whole process group: Chromium's
+    zygote and GPU processes outlive the browser process otherwise) and tried again."""
+    import signal
+
+    cmd = [chrome, "--headless=new", "--no-sandbox", "--disable-gpu",
+           "--enable-unsafe-swiftshader", "--allow-file-access-from-files",
+           "--hide-scrollbars", "--virtual-time-budget=600000",
+           f"--screenshot={png}", f"--window-size={width},{height}",
+           f"file://{page}"]
+    for attempt in range(retries + 1):
+        if os.path.exists(png):
+            os.remove(png)
+        proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        try:
+            proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            proc.wait()
+            print(f"chromium timed out on {os.path.basename(page)} (attempt {attempt + 1})", flush=True)
+            continue
+        if os.path.exists(png):
+            return png
+    raise RuntimeError(f"chromium produced no screenshot for {page}")
 
 
 def _shoot_many(jobs, workers=None):
@@ -485,7 +502,7 @@ def bone_geometry(bones):
 
 
 def render_sheets(payload, out_dir, colour, cam, size=(640, 360), per_sheet=30, geo=None, scene=None,
-                  timeout=1800):
+                  timeout=300):
     """Render payload frames to sprite-sheet PNGs; returns [(png, cols, rows, n)]."""
     cw, ch = size
     os.makedirs(out_dir, exist_ok=True)
