@@ -15,10 +15,12 @@ m0k:
   arms: [k8, k12, k16]
 
 # The cheaper budget of X6 against the frozen budget (decides the cost claim). Control: frozen.
+# + the fixed early stop (1 Dec, Hopper seed 10 local: as the cheap arm with 12-18 % fewer steps): the plan stops
+# where 3 of its states follow one demo within 1 demo step, at step 2 or 3 at the earliest. Against cheap.
 m0cheap:
   seeds: tuning
   tasks: [hopper, ant, humanoid, snu_humanoid]
-  arms: [frozen, cheap]
+  arms: [frozen, cheap, cheap-esseg-est1-esmin2, cheap-esseg-est1-esmin3]
   control: frozen
 
 # SNU Humanoid: horizon 16 and 24 rounds, with the frozen and the cheap budget (frozen = K 12, 12 rounds;
