@@ -81,7 +81,8 @@ PACK_PROBE = (0.5, 1.0, 3.0)
 # Since 30 Nov (supervisor 05f2446) Baobab's fit_factor is 1.0: a non-resumable run is assigned only if this plus
 # ~20 min fits the pilot's time left, so the value must itself be an upper bound (2.3 h > the longest measured 2.15 h).
 # Resumable runs skip the check. Baselines keep PACK (LWAIL Ant 3 h).
-PACK_FOCUS_HOURS = {'hopper': 2.3, 'ant': 2.3, 'cheetah': 2.3}
+# CartPole (3 Dec 2026): main arm / DTW / survival train 0.32-0.41 h alone (n=30); 1 h covers packing slowdown.
+PACK_FOCUS_HOURS = {'hopper': 2.3, 'ant': 2.3, 'cheetah': 2.3, 'cartpoleswingup': 1.0}
 # Humanoid / SNU baselines that do not backpropagate through the simulator (off-policy, small networks) pack two per
 # GPU (Joao 2026-12-01); hours when sharing a GPU, from their standalone wall time on Baobab (LWAIL 4.7 h, OPOLO 1.9 h,
 # DAC ~2 h) with room for sharing; upper bounds, since non-resumable runs get no extra margin (fit_factor 1.0). ILD and DiffMimic differentiate through the simulator and stay ordinary jobs.
