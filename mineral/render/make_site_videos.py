@@ -27,6 +27,12 @@ Usage (repository root)::
     python -m mineral.render.make_site_videos --tasks hopper ant --sigmas 0            # clean clips
     python -m mineral.render.make_site_videos --tasks hopper                            # + the noise sweep
     python -m mineral.render.make_site_videos --index                                   # index.json + README.md
+    python -m mineral.render.make_site_videos --picks <out>/_picks_r36.tsv              # median / lowest seeds
+
+Other seeds (``--picks``, R36): a TSV (task, method, pick, seed, run_id, score) names further runs per (task, method)
+at sigma = 0, e.g. the median and the lowest seed; each gets the ``multi`` clip(s) only, with the settings of the
+best-seed clip, named ``noise0_multi[_<style>]_<pick>.mp4``, and goes to ``index.json`` under
+``<task>.<method>."0".picks.<pick>`` (the best-seed entry is left as it is).
 """
 
 import argparse
@@ -156,6 +162,71 @@ def clip_settings(task):
     return {"steps": 600, "stride": 2, "fps": 30}  # 10 s of simulation, real time
 
 
+def load_picks(path):
+    """[{task, method, pick, seed, run_id, score}] from a picks TSV (see module docstring)."""
+    with open(path) as f:
+        return [dict(r) for r in csv.DictReader(f, delimiter="\t")]
+
+
+def load_runs(data_dir, batch="p3main"):
+    """{run_id: snapshot row} of the batch."""
+    with open(Path(data_dir) / f"snapshot_{batch}.tsv") as f:
+        return {r["run_id"]: r for r in csv.DictReader(f, delimiter="\t") if r["batch"] == batch}
+
+
+def render_pick(p, args, sel, runs):
+    """The multi clip(s) of one extra seed (median, lowest, ...) of a (task, method) at sigma = 0."""
+    from . import render3d
+
+    task, method, pick, sigma = p["task"], p["method"], p["pick"], "0"
+    arm = arm_of(method, sigma)
+    row = runs.get(p["run_id"])
+    if row is None or row["task"] != task or row["arm"] != arm or row["seed"] != p["seed"]:
+        raise ValueError(f"run {p['run_id']} is not {task} {arm} seed {p['seed']} in the snapshot")
+    styles = SNU_STYLES if task == "snu_humanoid" else [None]
+    out_dir = Path(args.out) / task / method
+    out_dir.mkdir(parents=True, exist_ok=True)
+    rec = {"task": task, "method": method, "sigma": sigma, "label": LABELS[method], "source": "policy",
+           "pick": pick, "score": float(p["score"]), "arm": arm, "run_id": row["run_id"], "seed": int(row["seed"]),
+           "commit": row["commit"], "eval_return": float(row["return_raw"]),
+           "eval_return_norm": float(row["return_norm"]), "eval_episodes": int(row["episodes"]),
+           "checkpoint": "ckpt/final.pth"}
+    best = sel.get((task, arm))
+    if best is not None and best["run_id"] == row["run_id"]:  # the best seed's clip already exists: point to it
+        for style in styles:
+            name = clip_name(sigma, True, style)
+            src = json.loads((out_dir / f"{name}.json").read_text())
+            out = dict(rec, file=src["file"], multi=True, same_as="best", rollout=src["rollout"])
+            if style:
+                out["style"] = style
+            (out_dir / f"{name}_{pick}.json").write_text(json.dumps(out, indent=1, default=str))
+            print(f"{task}/{method}/{name}_{pick}: the best seed, points to {src['file']}")
+        return rec
+    logdir = Path(args.results) / row["run_id"] / "results"
+    if not (logdir / "ckpt/final.pth").exists() or not (logdir / "resolved_config.yaml").exists():
+        print(f"MISSING {task}/{method}/{pick}: run {row['run_id']} not downloaded")
+        return None
+    cs = clip_settings(task)
+    for style in styles:
+        name = f"{clip_name(sigma, True, style)}_{pick}"
+        mp4, meta = out_dir / f"{name}.mp4", out_dir / f"{name}.json"
+        if mp4.exists() and meta.exists() and not args.force:
+            continue
+        t0 = time.time()
+        info = render3d.render_clip(task, str(mp4), logdir=str(logdir), label=method, n_bodies=args.bodies,
+                                    spacing=args.spacing, style=style, steps=cs["steps"], stride=cs["stride"],
+                                    fps=cs["fps"], size=tuple(args.size))
+        info = {k: v for k, v in info.items() if k not in ("run_cfg",)}
+        out = dict(rec, file=f"{task}/{method}/{name}.mp4", multi=True, rollout=info,
+                   wall_seconds=round(time.time() - t0, 1))
+        if style:
+            out["style"] = style
+        meta.write_text(json.dumps(out, indent=1, default=str))
+        print(f"[{time.strftime('%H:%M:%S')}] {out['file']}  {out['wall_seconds']:.0f}s  "
+              f"returns={[round(x) for x in info['returns']]}  resets={info.get('resets')}", flush=True)
+    return rec
+
+
 def render_job(task, method, sigma, args, sel):
     from . import render3d
 
@@ -215,6 +286,16 @@ def build_index(out):
         m = json.loads(meta.read_text())
         e = idx.setdefault(m["task"], {}).setdefault(m["method"], {}).setdefault(m["sigma"], {"files": {}})
         key = ("multi" if m["multi"] else "single") + (f"_{m['style']}" if m.get("style") else "")
+        if m.get("pick"):  # another seed (median, lowest): its own entry, the best-seed fields stay as they are
+            pk = e.setdefault("picks", {}).setdefault(m["pick"], {"files": {}})
+            pk["files"][key] = m["file"]
+            for k in ("score", "run_id", "seed", "commit", "arm", "checkpoint", "eval_return", "eval_return_norm",
+                      "eval_episodes", "same_as"):
+                if k in m:
+                    pk[k] = m[k]
+            pk.setdefault("clip_returns", {})[key] = [round(x, 1) for x in m["rollout"].get("returns", [])]
+            pk.setdefault("clip_resets", {})[key] = m["rollout"].get("resets")
+            continue
         e["files"][key] = m["file"]
         for k in ("label", "source", "arm", "run_id", "seed", "commit", "checkpoint", "eval_return",
                   "eval_return_norm", "eval_episodes", "n_seeds", "demos"):
@@ -233,6 +314,9 @@ def build_index(out):
         "sigma": "demonstration-noise level (0 = clean); expert: noise on the replayed demonstrations",
         "eval_return": "deterministic evaluation return of the run (mean over 128 episodes, snapshot_p3main.tsv)",
         "clip_returns": "return of each rendered body over the clip's steps only (not a full episode)",
+        "picks": "sigma 0 only: other seeds of the method (median, lowest; R36), multi clips with their own "
+                 "run_id, seed, score (the paper's normalised return of the run) and eval_return; the entry's own "
+                 "fields are the best seed's",
         "best_baseline": BEST_BASELINE,
         "generated": time.strftime("%Y-%m-%d %H:%M"),
     }}
@@ -283,6 +367,7 @@ def write_readme(out, doc):
         "python -m mineral.render.make_site_videos --list        # selection + runs still to download",
         "python -m mineral.render.make_site_videos               # all clips (existing ones are skipped; --force)",
         "python -m mineral.render.make_site_videos --index       # this README + index.json",
+        "python -m mineral.render.make_site_videos --picks _picks_r36.tsv   # median / lowest seeds (R36)",
         "```",
         "",
     ]
@@ -303,6 +388,30 @@ def write_readme(out, doc):
                     lines.append(f"| {LABELS.get(m, m)}{best} | {s} | `{e.get('run_id')}` | {e.get('seed')} | "
                                  f"{e.get('commit')} | {e.get('eval_return'):.1f} | {files} |")
         lines.append("")
+    lines += [
+        "## Median and lowest seed (R36)",
+        "",
+        "Besides the best seed, the median and the lowest seed of every policy entry at sigma = 0, as named in",
+        "`_picks_r36.tsv` (website `tools/select_seeds.py`: score = the paper's normalised return from `return_raw`",
+        "in `snapshot_p3main.tsv`, same pool as the best seed; lowest = lowest score; median = the seed closest to",
+        "the median of the ten, ties: the lower). Only the `multi` clip, with exactly the settings of the best-seed",
+        "clip (4 bodies, protocol eval env, seed = run seed + 12345, deterministic actions); file",
+        "`noise0_multi[_<style>]_<pick>.mp4` next to it, `index.json`: `<task>.<method>[\"0\"].picks.<pick>` (files,",
+        "run_id, seed, score, eval return, clip returns / resets).",
+        "",
+    ]
+    for t in TASK_ORDER:
+        rows = [(m, pk, e["picks"][pk]) for m, bys in doc.get(t, {}).items() for e in [bys.get("0", {})]
+                for pk in ("median", "lowest") if pk in e.get("picks", {})]
+        if not rows:
+            continue
+        lines += [f"### {t}", "", "| method | pick | run_id | seed | commit | score | eval return | files |",
+                  "|---|---|---|---|---|---|---|---|"]
+        for m, pk, e in rows:
+            files = ", ".join(f"`{os.path.basename(f)}`" for f in e["files"].values())
+            lines.append(f"| {LABELS.get(m, m)} | {pk} | `{e.get('run_id')}` | {e.get('seed')} | {e.get('commit')} | "
+                         f"{e.get('score'):.3f} | {e.get('eval_return'):.1f} | {files} |")
+        lines.append("")
     (Path(out) / "README.md").write_text("\n".join(lines))
 
 
@@ -320,12 +429,39 @@ def main():
     ap.add_argument("--force", action="store_true", help="re-render existing clips")
     ap.add_argument("--list", action="store_true", help="print the selected runs and the ones missing locally")
     ap.add_argument("--index", action="store_true", help="only (re)write index.json and README.md")
+    ap.add_argument("--picks", default=None, help="TSV of other seeds to render (task, method, pick, seed, run_id, "
+                    "score): multi clips at sigma 0 named noise0_multi[_<style>]_<pick>")
     args = ap.parse_args()
 
     if args.index:
         build_index(args.out)
         return
     sel = load_selection(args.data)
+    if args.picks:
+        runs = load_runs(args.data)
+        picks = [p for p in load_picks(args.picks)
+                 if p["task"] in args.tasks and (args.methods is None or p["method"] in args.methods)]
+        if args.list:
+            for p in picks:
+                have = (Path(args.results) / p["run_id"] / "results/ckpt/final.pth").exists()
+                print(f"{p['task']:16s} {p['method']:14s} {p['pick']:7s} {p['run_id']}  seed {p['seed']:>4s}  "
+                      f"score {p['score']:>6s}  {'ok' if have else 'MISSING'}")
+            return
+        os.chdir(REPO)
+        failed = []
+        for p in picks:
+            try:
+                render_pick(p, args, sel, runs)
+            except Exception as e:  # report and go on
+                import traceback
+
+                traceback.print_exc()
+                failed.append(f"{p['task']}/{p['method']}/{p['pick']} {p['run_id']}: {type(e).__name__}: {e}")
+                print(f"FAILED {failed[-1]}", flush=True)
+        build_index(args.out)
+        if failed:
+            print("failed clips:\n  " + "\n  ".join(failed))
+        return
     jobs = [j for j in plan(args.tasks)
             if (args.methods is None or j[1] in args.methods) and (args.sigmas is None or j[2] in args.sigmas)]
     if args.list:
