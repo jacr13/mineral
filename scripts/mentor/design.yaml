@@ -43,6 +43,7 @@ m0new:
 # p3time. Full-length runs, not 5 % of the budget: MENTOR's time profile is not uniform (Stage I up front, 17 % of
 # SNU's steps; the teacher's share grows with the rounds), so a 5 % run would only time Stage I. One reported seed per
 # task, both candidate budgets until Phase 0 picks one (then only the chosen arm is kept in the table).
+# Joao (3 Dec): only once Phase 0 has chosen the final method; then its arm alone (edit arms below).
 # Launch: python3 scripts/focus/launch.py m0time --gpu_type nvidia_geforce_rtx_3090   (not packed: its clock is reported)
 # HalfCheetah demos: --attach_input as m0new.
 m0time:

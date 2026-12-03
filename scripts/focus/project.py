@@ -30,6 +30,11 @@ PROFILES = {
         branch='mentor-wip',
         tag='icml2',
         run_index=os.path.join(ROOT, 'wip/run_index.tsv'),
+        # pilot packing of the short tasks: (gpu_share, expected hours, GPU memory GB). Upper bounds from the 16 Nov
+        # runs (frozen Hopper 0.2 h, Ant 0.26 h on cluster GPUs; K 16 doubles the teacher) and the local runs of 1 Dec
+        # (peak GPU memory ~1.3 GB); the teacher keeps a GPU busy, so two runs share one.
+        pack={'hopper': (0.5, 0.75, 2.0), 'ant': (0.5, 1.0, 2.0), 'cheetah': (0.5, 1.0, 2.0),
+              'cartpoleswingup': (0.5, 0.5, 2.0)},
     ),
 }
 

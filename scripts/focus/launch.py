@@ -72,7 +72,9 @@ def cells(batch):
 
 # Supervisor pilots (measured 25-26 Nov: FOCUS Hopper 4 per V100 at 2.4x throughput, Humanoid gains nothing):
 # task -> (gpu_share, expected hours when sharing a GPU, GPU memory GB). Humanoid / SNU Humanoid fill a GPU alone.
-PACK = {'cartpoleswingup': (0.3, 1.0, 1.5), 'hopper': (0.3, 2.5, 1.5), 'cheetah': (0.5, 2.5, 1.5), 'ant': (0.5, 3.0, 1.5)}
+# packable tasks: (gpu_share, expected hours, GPU memory GB); a project profile may give its own (project.py 'pack')
+PACK = P.get('pack') or {'cartpoleswingup': (0.3, 1.0, 1.5), 'hopper': (0.3, 2.5, 1.5), 'cheetah': (0.5, 2.5, 1.5),
+                         'ant': (0.5, 3.0, 1.5)}
 
 
 def main():
