@@ -45,7 +45,7 @@ build-backend = "setuptools.build_meta"
 include = ["mineral*"]
 
 [tool.setuptools.package-data]
-mineral = ["cfgs/**/*.yaml"]
+mineral = ["cfgs/**/*.yaml", "render/viewer/*"]
 
 [tool.uv]
 # Run source from the checkout, as with the previous --no-root installs.
