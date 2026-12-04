@@ -232,6 +232,11 @@ F_ARMS['f_fix_ab_l2_exp'] = dict(_N, actor_bootstrap='next_state', loss_ot_cost_
 # and its alignment variants with the same two changes (Joao 2026-12-03: main table and alignment rows on L2 + exp)
 F_ARMS['f_fix_dtw_l2_exp'] = dict(F_ARMS['f_fix_dtw'], loss_ot_cost_type='l2', critic_reward_mapping='exp')
 F_ARMS['f_fix_noalign_l2_exp'] = dict(F_ARMS['f_fix_noalign'], loss_ot_cost_type='l2', critic_reward_mapping='exp')
+# the imitation cost normalised with the demonstrations' fixed mean / std instead of the agent's running obs_rms (Joao
+# 2026-12-04): under obs_rms the L2 cost barely charges Humanoid walking 1 m/s slower, and L2 + exp walks 11 %
+# slower than the main arm; cosine + log_exp with the same normaliser checks the main arm
+F_ARMS['f_fix_ab_l2_exp_dnorm'] = dict(F_ARMS['f_fix_ab_l2_exp'], loss_norm='demos', loss_norm_std_floor=1.0)
+F_ARMS['f_fix_ab_dnorm'] = dict(_N, actor_bootstrap='next_state', loss_norm='demos', loss_norm_std_floor=1.0)
 # ordering test (p5order): positions-only matching; f_main_ot (all features) is the control
 F_ARMS['f_pos_ot'] = dict(_N, _positions=True)
 F_ARMS['f_pos_dtw'] = dict(_N, _positions=True, imitation_loss_type='softdtw')

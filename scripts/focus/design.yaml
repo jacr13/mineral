@@ -174,7 +174,10 @@ p3main:
          # R34 (c) (Joao 2026-12-03): L2 ground cost + exp mapping together on the main arm, six tasks (one set of defaults?)
          f_fix_ab_l2_exp__anneal,
          # the alignment rows on L2 + exp too (Joao 2026-12-03: main table, DTW and no-align on L2 + exp, no rerun)
-         f_fix_dtw_l2_exp__anneal, f_fix_noalign_l2_exp__anneal]
+         f_fix_dtw_l2_exp__anneal, f_fix_noalign_l2_exp__anneal,
+         # demonstration-normalised imitation cost (Joao 2026-12-04): L2 + exp (Humanoid 5, SNU / Hopper / Ant 3 seeds)
+         # and cosine + log_exp (Humanoid 3 seeds); launched with --only
+         f_fix_ab_l2_exp_dnorm__anneal, f_fix_ab_dnorm__anneal]
 
 # Second batch of the main arm (Joao 2026-11-29): same configuration, seeds and commit as p3main's f_fix_ot__anneal,
 # run again, so the rerun noise floor (R3 / R26 (3)) is measured on the main arm.

@@ -48,6 +48,8 @@ focus:
   loss_use_huber_speedup: false
   loss_mlp_features_dim: null
   loss_feature_dims: null # list of feature indices the imitation cost uses (null = all)
+  loss_norm: agent # normaliser of the imitation cost's inputs: agent (running obs_rms) or demos (fixed demo mean / std)
+  loss_norm_std_floor: 1.0 # loss_norm demos: each demo std floored at this x the median std over dimensions
   loss_use_detached_prev_obs: true
   loss_best_of_k_k: 8
   loss_best_of_k_tau: 0.5

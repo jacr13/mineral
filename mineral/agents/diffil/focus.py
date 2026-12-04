@@ -41,6 +41,29 @@ class FOCUS(SHAC):
         demos_config = self.focus_config.get("demos", {})
         self.demos = get_demos(self.device, **demos_config)
 
+        # Normaliser of the imitation cost's inputs (the agent's window and the demonstrations). "agent" (default, every
+        # reported run): the agent's running obs_rms, the one the actor and critic use. A z-score weights a dimension
+        # by 1 / var, and the dimensions with the smallest spread dominate an L2 cost (a mean over dimensions): on
+        # Humanoid, a demonstration window made 1 m/s slower costs about 0 % more under L2 (about 1 % under cosine),
+        # and the L2 + exp arm walks 11 % slower than the main arm (2026-12-04). "demos": the demonstrations' mean and
+        # std, fixed for the run, each std floored at loss_norm_std_floor x the median std over dimensions; at 1.0 the
+        # small-spread dimensions stop dominating (the same slowdown then costs about 4 % more under L2) and the cost
+        # of early-training states stays at the level obs_rms gives (Humanoid: about 4.5 per step in the first epochs,
+        # against 5-7 with obs_rms). The actor and critic keep obs_rms either way.
+        self.loss_norm = self.focus_config.get("loss_norm", "agent")
+        if self.loss_norm not in ("agent", "demos"):
+            raise ValueError(f"Invalid loss_norm: {self.loss_norm}")
+        self.loss_norm_stats = None
+        if self.loss_norm == "demos" and self.input_type != "state":
+            raise ValueError('loss_norm "demos" supports input_type "state" only')
+        if self.loss_norm == "demos":
+            floor = float(self.focus_config.get("loss_norm_std_floor", 1.0))
+            self.loss_norm_stats = {}
+            for k, v in self.demos["obs"].items():
+                flat = v.reshape(-1, v.shape[-1]).float()
+                mean, std = flat.mean(0), flat.std(0)
+                self.loss_norm_stats[k] = (mean, std.clamp_min(floor * std.median()).clamp_min(1e-6))
+
         # Sinkhorn settings and the best-of-K softmin temperature are read from
         # the config here; the defaults are the values every reported run used
         # (they were previously hardcoded below, so loss_ot_eps/loss_ot_iters in
@@ -269,6 +292,10 @@ class FOCUS(SHAC):
 
         return results
 
+    def _demo_normalize(self, obs):
+        """z-score {key: (..., D)} with the demonstrations' fixed mean and floored std (loss_norm "demos")."""
+        return {k: (v - self.loss_norm_stats[k][0]) / self.loss_norm_stats[k][1] for k, v in obs.items()}
+
     def _encode_window(self, obs):
         """Encode a window of observations {key: (B, T, ...)} into features (B, T, Z).
 
@@ -347,6 +374,7 @@ class FOCUS(SHAC):
 
             obs = self._convert_obs(obs)
             real_obs = self._convert_obs(real_obs)
+            raw_real_obs = real_obs  # before obs_rms, for loss_norm "demos" (keeps the simulator's gradient)
 
             with torch.no_grad():
                 raw_rew = rew.clone()
@@ -375,7 +403,8 @@ class FOCUS(SHAC):
             next_values[i + 1] = pred_val
             avg_next_values[i + 1] = avg_pred_val
 
-            for k, v in real_obs.items():
+            window_obs = real_obs if self.loss_norm_stats is None else self._demo_normalize(raw_real_obs)
+            for k, v in window_obs.items():
                 obs_window[k].append(v)
 
             done_env_ids = done.nonzero(as_tuple=False).squeeze(-1)
@@ -434,7 +463,9 @@ class FOCUS(SHAC):
 
         obs_window = {k: torch.stack(v, dim=1) for k, v in obs_window.items()}
         with torch.no_grad():
-            if self.obs_rms is not None:
+            if self.loss_norm_stats is not None:
+                obs_exp = self._demo_normalize(self.demos["obs"])
+            elif self.obs_rms is not None:
                 obs_exp = {k: obs_rms[k].normalize(v) for k, v in self.demos["obs"].items()}
             else:
                 obs_exp = self.demos["obs"]
