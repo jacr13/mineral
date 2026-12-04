@@ -179,7 +179,7 @@ p3main:
          # and cosine + log_exp (Humanoid 3 seeds); launched with --only
          f_fix_ab_l2_exp_dnorm__anneal, f_fix_ab_dnorm__anneal,
          # writer R36 (3) (Joao 2026-12-04): is the cosine (or the log map) why the main arm survives noise? L2 cost and exp map
-         # each alone at sigma 2, Hopper / Ant / Humanoid / SNU, ten seeds
+         # each alone at sigma 2, Hopper / Ant / Humanoid / SNU, seeds 100-500 (Joao: five seeds)
          f_fix_ab_cost_l2__anneal__n2, f_fix_ab_rew_exp__anneal__n2]
 
 # Second batch of the main arm (Joao 2026-11-29): same configuration, seeds and commit as p3main's f_fix_ot__anneal,
