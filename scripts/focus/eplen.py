@@ -35,6 +35,10 @@ CELLS += [(t, 'f_fix_ot__anneal') for t in ('hopper', 'ant', 'humanoid', 'snu_hu
 # R35 (2), 3 Dec: the survival control (constant reward) on the six tasks: does it learn to keep the episode going?
 CELLS += [(t, 'f_fix_ab_alive__anneal') for t in ('hopper', 'ant', 'humanoid', 'snu_humanoid', 'cheetah',
                                                     'cartpoleswingup')]
+# R32 (2), 4 Dec: trained without early termination (evaluated with it), and the same baselines trained with it
+CELLS += [(t, f'{a}__noterm') for a in ('f_fix_ot__anneal', 'bl_lwail') for t in ('hopper', 'ant', 'humanoid', 'snu_humanoid')]
+CELLS += [(t, f'{a}{s}') for a in ('bl_opolo', 'bl_dac', 'bl_ild_tuned') for s in ('__noterm', '') for t in ('ant', 'humanoid')]
+CELLS += [(t, 'bl_lwail') for t in ('hopper', 'ant', 'humanoid', 'snu_humanoid')]
 CACHE = os.path.join(table.DATA, 'eplen_p3main.tsv')
 COLS = ['run_id', 'task', 'arm', 'seed', 'episodes', 'mean_len', 'full']
 

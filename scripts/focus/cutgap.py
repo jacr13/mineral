@@ -37,6 +37,11 @@ over seeds), n = seeds x episodes used. Draw noise: the standard error of the ta
 episodes are shared by all offsets, so the offset differences only carry segment-draw noise); the range of 8 means
 with no true difference is about 2.85 x that SE.
 
+--arm / --ckpt (R30 (1), early checkpoint, 4 Dec): score another arm of the snapshot (e.g. f_fix_ot__anneal__ck10,
+whose runs keep a checkpoint every 10 % of training) at a periodic checkpoint instead of final.pth: --ckpt P takes the
+epochs*_steps*k_*.pth whose step count is closest to P % of the run's budget (policy and obs_rms both from it).
+Outputs then get the name cutgap_<arm suffix>_p<P> (files and macro prefix), so the final-checkpoint ones are kept.
+
 Writes results/data/cutgap.tsv (per seed), results/tables/cutgap.md and results/tables/cutgap_values.tex
 (\\fv{cutgap:<task>:abs|rel|n}, plus :absci / :relci / :win / :o<offset>). Rollouts and per-seed scores are
 cached in --cache: tasks can be scored in parallel processes (--no-write), then one run without --no-write reads the
@@ -66,9 +71,9 @@ T, GAMMA, START = 32, 0.99, 32
 CHUNK = 2000  # windows per criterion call (must not equal the number of demonstrations, see BestOfK.forward)
 
 
-def runs(tasks):
+def runs(tasks, arm=ARM):
     rows = [r for r in table.read_tsv(os.path.join(table.DATA, 'snapshot_p3main.tsv'))
-            if r['arm'] == ARM and r['task'] in tasks and r['reached'] == '1']
+            if r['arm'] == arm and r['task'] in tasks and r['reached'] == '1']
     latest = {}
     for r in rows:  # one row per seed in the snapshot; keep the last one if a seed appears twice
         latest[(r['task'], int(r['seed']))] = r
@@ -82,7 +87,23 @@ def protocol_env(run_cfg, num_envs):
     return make_env(str(run_cfg.task.env.env_name), num_envs, 'cpu', seed=int(run_cfg.seed) + 12345, run_cfg=run_cfg)
 
 
-def load_obs_rms(logdir, env, run_cfg):
+def pick_ckpt(logdir, pct, budget):
+    """final.pth, or the periodic checkpoint whose step count is closest to pct % of the budget."""
+    if pct is None:
+        return 'final.pth'
+    import re
+
+    found = []
+    for f in os.listdir(os.path.join(logdir, 'ckpt')):
+        m = re.match(r'epochs\d+_steps(\d+)k_.*\.pth$', f)
+        if m:
+            found.append((abs(int(m.group(1)) * 1000 - pct / 100 * budget), f))
+    if not found:
+        raise FileNotFoundError(f'{logdir}: no periodic checkpoint')
+    return min(found)[1]
+
+
+def load_obs_rms(logdir, env, run_cfg, ckpt_name='final.pth'):
     """The run's observation normaliser, rebuilt as SHAC builds it and loaded from the checkpoint."""
     from omegaconf import OmegaConf
 
@@ -96,19 +117,19 @@ def load_obs_rms(logdir, env, run_cfg):
     rms = _rms({'obs': (env.num_obs,)}, net, rms_config)
     if rms is None:
         return None
-    sd = torch.load(os.path.join(logdir, 'ckpt', 'final.pth'), map_location='cpu', weights_only=False)
+    sd = torch.load(os.path.join(logdir, 'ckpt', ckpt_name), map_location='cpu', weights_only=False)
     rms.load_state_dict(sd['obs_rms'])
     return rms
 
 
 @torch.no_grad()
-def rollout(logdir, run_cfg, n_eps):
+def rollout(logdir, run_cfg, n_eps, ckpt_name='final.pth'):
     """First episode of each of n_eps envs: observations [n, Lmax, d] (x_t after the action of step t), lengths,
     returns."""
     from mineral.render.render_rollout import load_policy
 
     env = protocol_env(run_cfg, n_eps)
-    act, _ = load_policy(logdir, env, 'cpu')
+    act, _ = load_policy(logdir, env, 'cpu', ckpt_name=ckpt_name)
     obs = env.reset()
     max_len = int(getattr(env, 'episode_length', getattr(env, 'max_episode_length', 1000)))
     X = torch.zeros(n_eps, max_len, env.num_obs)
@@ -232,6 +253,9 @@ def main():
     ap.add_argument('--cache', default=os.path.join(tempfile.gettempdir(), 'cutgap_cache'))
     ap.add_argument('--seeds', nargs='+', type=int, default=None, help='subset of seeds (smoke tests)')
     ap.add_argument('--no-write', action='store_true')
+    ap.add_argument('--arm', default=ARM, help='arm of snapshot_p3main.tsv (default: the main arm)')
+    ap.add_argument('--ckpt', type=float, default=None,
+                    help='percent of the budget: periodic checkpoint closest to it (default: final.pth)')
     args = ap.parse_args()
     torch.set_num_threads(args.threads)
     from omegaconf import OmegaConf
@@ -239,22 +263,26 @@ def main():
     from mineral.common.demos import get_demos
 
     os.makedirs(args.cache, exist_ok=True)
+    out_name = 'cutgap' + ('' if args.arm == ARM else '_' + args.arm.replace(ARM, '').strip('_')) + \
+        ('' if args.ckpt is None else f'_p{args.ckpt:g}')
+    ck_tag = '' if args.ckpt is None else f'_p{args.ckpt:g}'
     t_start = time.time()
     per_seed, task_G, task_draw, task_win = [], {}, {}, {}
     configs = {}
-    for r in runs(args.tasks):
+    for r in runs(args.tasks, args.arm):
         task, seed, rid = r['task'], int(r['seed']), r['run_id']
         if args.seeds and seed not in args.seeds:
             continue
         logdir = os.path.join(table.RESULTS_DIR, rid, 'results')
         run_cfg = OmegaConf.load(os.path.join(logdir, 'resolved_config.yaml'))
         assert str(run_cfg.git_commit).startswith(r['commit']), (rid, run_cfg.git_commit)
+        ckpt_name = pick_ckpt(logdir, args.ckpt, float(r['budget']))
         t0 = time.time()
-        cache = os.path.join(args.cache, f'{task}_{seed}_{rid[:8]}_n{args.episodes}.pt')
+        cache = os.path.join(args.cache, f'{task}_{seed}_{rid[:8]}{ck_tag}_n{args.episodes}.pt')
         if os.path.exists(cache):
             X, lens, ret = (torch.load(cache)[k] for k in ('X', 'lens', 'ret'))
         else:
-            X, lens, ret = rollout(logdir, run_cfg, args.episodes)
+            X, lens, ret = rollout(logdir, run_cfg, args.episodes, ckpt_name)
             torch.save({'X': X, 'lens': lens, 'ret': ret}, cache)
         t_roll = time.time() - t0
         # an episode that ends because the simulation diverged (SNU Humanoid) has a non-finite terminal observation:
@@ -267,7 +295,7 @@ def main():
                 lens[e] = int(bad[0])
         n_cut = int((lens < ep_lens).sum())
         env_dims = X.shape[-1]
-        rms = load_obs_rms(logdir, SimpleNamespace(num_obs=env_dims), run_cfg)
+        rms = load_obs_rms(logdir, SimpleNamespace(num_obs=env_dims), run_cfg, ckpt_name)
         dcfg = OmegaConf.to_container(run_cfg.agent.focus.demos, resolve=True)
         dcfg['path'] = os.path.join(os.getcwd(), dcfg['path']) if not os.path.isabs(dcfg['path']) else dcfg['path']
         demos = get_demos('cpu', **dcfg)
@@ -284,9 +312,11 @@ def main():
             torch.save({'G': G, 'wr': wr, 'keep': keep}, res)
         sj = os.path.join(logdir, 'scores.json')
         ref = float(np.mean(json.load(open(sj))['eval_scores/episode_rewards'])) if os.path.exists(sj) else float('nan')
+        if ckpt_name != 'final.pth':
+            ref = float('nan')  # scores.json evaluates the final policy, not this checkpoint
         Gm = G.mean((0, 1))  # per offset
         win = float(wr.mean())
-        row = dict(task=task, seed=seed, run_id=rid, episodes=len(lens), used=len(keep), excluded=len(lens) - len(keep),
+        row = dict(task=task, seed=seed, run_id=rid, ckpt=ckpt_name, episodes=len(lens), used=len(keep), excluded=len(lens) - len(keep),
                    mean_len=float(ep_lens.float().mean()), nonfinite_end=n_cut, mean_E=float(np.mean([common_end(int(lens[e])) for e in keep]))
                    if keep else float('nan'), env_return=float(ret.mean()), scores_json_return=ref, win_return=win,
                    **{f'G_o{o}': float(Gm[i]) for i, o in enumerate(OFFSETS)},
@@ -296,7 +326,7 @@ def main():
         task_G.setdefault(task, []).append(Gm)
         task_draw.setdefault(task, []).append(G.mean(1))  # [draws, offsets]
         task_win.setdefault(task, []).append(win)
-        print(f'{task} {seed} used {len(keep)}/{len(lens)} cut {n_cut} len {row["mean_len"]:.0f} E {row["mean_E"]:.0f} '
+        print(f'{task} {seed} {ckpt_name} used {len(keep)}/{len(lens)} cut {n_cut} len {row["mean_len"]:.0f} E {row["mean_E"]:.0f} '
               f'ret {row["env_return"]:.1f} (scores.json {ref:.1f}) win {win:.3f} '
               f'G {" ".join(fmt(g) for g in Gm)} abs {row["abs"]:.3f} rel {row["rel"]:.4f} '
               f'[rollout {t_roll:.0f} s, scoring {time.time() - t0 - t_roll:.0f} s]', flush=True)
@@ -304,12 +334,13 @@ def main():
     if args.no_write:
         return
     cols = list(per_seed[0])
-    table.write_tsv(os.path.join(table.DATA, 'cutgap.tsv'), [{k: (f'{v:.6g}' if isinstance(v, float) else v)
+    table.write_tsv(os.path.join(table.DATA, f'{out_name}.tsv'), [{k: (f'{v:.6g}' if isinstance(v, float) else v)
                                                               for k, v in r.items()} for r in per_seed], cols)
     vals = {}
     md = ['# Restart gap of the FOCUS reward (R30 (1))', '',
-          f'Generated by `scripts/focus/cutgap.py` (main arm `{ARM}`, final checkpoints, '
-          f'{args.episodes} evaluation episodes per seed, {args.draws} segment draws per window, γ = {GAMMA}). '
+          f'Generated by `scripts/focus/cutgap.py` (arm `{args.arm}`, '
+          + ('final checkpoints, ' if args.ckpt is None else f'periodic checkpoint closest to {args.ckpt:g} % of the budget, ')
+          + f'{args.episodes} evaluation episodes per seed, {args.draws} segment draws per window, γ = {GAMMA}). '
           'CPU only; about 1 min of rollout and 2.5 min of scoring per seed on 10 threads.', '',
           '## Summary', '',
           '| Task | n (seeds × episodes) | excluded | mean window return | abs = max − min over offsets [95 % CI] '
@@ -334,19 +365,19 @@ def main():
         draw = np.array(task_draw[task]).mean(0)  # [draws, offsets], mean over seeds
         se = draw.std(0, ddof=1) / np.sqrt(draw.shape[0])
         ci = lambda b: (np.percentile(b, 2.5), np.percentile(b, 97.5))  # noqa: E731
-        vals[f'cutgap:{task}:abs'] = f'{gap:.3g}'
-        vals[f'cutgap:{task}:rel'] = f'{rel:.3g}'
-        vals[f'cutgap:{task}:relpct'] = f'{100 * rel:.2g}'
-        vals[f'cutgap:{task}:n'] = str(n)
-        vals[f'cutgap:{task}:win'] = f'{win:.3g}'
+        vals[f'{out_name}:{task}:abs'] = f'{gap:.3g}'
+        vals[f'{out_name}:{task}:rel'] = f'{rel:.3g}'
+        vals[f'{out_name}:{task}:relpct'] = f'{100 * rel:.2g}'
+        vals[f'{out_name}:{task}:n'] = str(n)
+        vals[f'{out_name}:{task}:win'] = f'{win:.3g}'
         a_lo, a_hi = ci(bgap)
         r_lo, r_hi = ci(brel)
-        vals[f'cutgap:{task}:absci'] = f'[{a_lo:.3g}, {a_hi:.3g}]'
-        vals[f'cutgap:{task}:relci'] = f'[{r_lo:.3g}, {r_hi:.3g}]'
-        vals[f'cutgap:{task}:drawse'] = f'{se.max():.2g}'
-        vals[f'cutgap:{task}:noise'] = f'{2.85 * se.max():.2g}'
+        vals[f'{out_name}:{task}:absci'] = f'[{a_lo:.3g}, {a_hi:.3g}]'
+        vals[f'{out_name}:{task}:relci'] = f'[{r_lo:.3g}, {r_hi:.3g}]'
+        vals[f'{out_name}:{task}:drawse'] = f'{se.max():.2g}'
+        vals[f'{out_name}:{task}:noise'] = f'{2.85 * se.max():.2g}'
         for i, o in enumerate(OFFSETS):
-            vals[f'cutgap:{task}:o{o}'] = f'{Gm[i]:.4g}'
+            vals[f'{out_name}:{task}:o{o}'] = f'{Gm[i]:.4g}'
         name = table.TASK_NAMES.get(task, task)
         md.append(f'| {name} | {n} | {excl} | {win:.3f} | {gap:.3f} [{a_lo:.3f}, {a_hi:.3f}] | '
                   f'{rel:.4f} [{r_lo:.4f}, {r_hi:.4f}] | {se.max():.3f} | {2.85 * se.max():.3f} | '
@@ -364,11 +395,11 @@ def main():
                    '']
     md += ['', '## Per offset', ''] + detail
     md += ['## Method', '',
-           '- Policy: final checkpoint, deterministic `protocol_act`, actions clamped to [-1, 1], rebuilt by '
+           '- Policy: the checkpoint above, deterministic `protocol_act`, actions clamped to [-1, 1], rebuilt by '
            '`mineral/render/render_rollout.load_policy`; protocol evaluation env (task standard settings, '
            'stochastic_init, seed = run seed + 12345) with one env per episode, first episode of each env kept.',
            '- States: x_t = observation after the action of step t (terminal observation before the auto-reset), as '
-           'in the training windows; normalised with the run\'s final `obs_rms`; demonstrations (8, `get_demos`) '
+           'in the training windows; normalised with the same checkpoint\'s `obs_rms`; demonstrations (8, `get_demos`) '
            'normalised with the same statistics.',
            '- Rewards: `build_focus_loss` from the run\'s focus config (OT, cosine ground cost, step cost "expected", '
            'ε = 0.1, 60 Sinkhorn iterations, K = 8, relative softmin τ = 0.1) and `FOCUS._build_pseudo_rewards` '
@@ -384,11 +415,12 @@ def main():
            'no true offset effect the range of 8 offsets would be about 2.85 × SE. A max − min is biased upward by '
            'this noise: the per-seed values (one seed, SE about √10 times larger) and the lower ends of the bootstrap '
            'intervals carry it; compare abs with the draw-noise range.',
-           '- Not done: the early checkpoint (about 10 % of training); no intermediate checkpoints were kept '
-           '(only final.pth, and best_rewards*.pth), and the request excludes training.', '']
-    with open(os.path.join(table.TABLES, 'cutgap.md'), 'w') as f:
+           ] + (['- Not done: the early checkpoint (about 10 % of training); no intermediate checkpoints were kept '
+                 '(only final.pth, and best_rewards*.pth), and the request excludes training.'] if args.ckpt is None and args.arm == ARM
+                else [f'- Checkpoints used: ' + ', '.join(sorted({r["ckpt"] for r in per_seed})) + '.']) + ['']
+    with open(os.path.join(table.TABLES, f'{out_name}.md'), 'w') as f:
         f.write('\n'.join(md) + '\n')
-    with open(os.path.join(table.TABLES, 'cutgap_values.tex'), 'w') as f:
+    with open(os.path.join(table.TABLES, f'{out_name}_values.tex'), 'w') as f:
         f.write('% generated by scripts/focus/cutgap.py; one definition per number\n')
         f.write('\\providecommand{\\fv}[1]{\\csname fv@#1\\endcsname}\n')
         for k, v in vals.items():

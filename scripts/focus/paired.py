@@ -12,7 +12,7 @@ never printed.
 
 Sets (R2): every ablation arm vs f_main_ot (4 tasks); f_main_dtw, f_main_noalign vs f_main_ot (6 tasks); f_main_ot
 vs every baseline (6 tasks); f_ab_demos1 vs every baseline (4 tasks); every noisy arm vs its clean control;
-f_zo_ppo, f_zo_sac vs the p4zo control. R3: the p4zo control vs the p3main control (same configuration and seeds,
+f_zo_ppo, f_zo_sac vs the p4zo control. noterm (R32 (2)): every <arm>__noterm vs <arm>. R3: the p4zo control vs the p3main control (same configuration and seeds,
 other run / GPU), the noise floor of "the same configuration run twice".
 Since 29 Nov: the main arm f_fix_ot__anneal against the arm as run, its variants, the baselines, its noise and
 few-demonstration arms; mainablation (f_fix_ab_<x>__anneal vs the main arm, 4 tasks) and mainrerun (the main arm in
@@ -96,7 +96,7 @@ def main():
         for t in TASKS4:
             comps.append(('demos1vsbaseline', t, 'f_ab_demos1', bl, main_.get((t, 'f_ab_demos1')), main_.get((t, bl))))
     for (t, arm) in sorted(main_):
-        if '__n' in arm:
+        if '__n' in arm and '__noterm' not in arm:  # __noterm (R32 (2)) has its own set below
             comps.append(('noisy', t, arm, arm.split('__n')[0], main_.get((t, arm)), main_.get((t, arm.split('__n')[0]))))
     for arm in ('f_zo_ppo', 'f_zo_sac'):
         for t in TASKS6:
@@ -150,6 +150,12 @@ def main():
     ab5 = load('p7ablate') if os.path.exists(os.path.join(table.DATA, 'snapshot_p7ablate.tsv')) else {}
     for (t, arm) in sorted(ab5):
         comps.append(('mainablation5', t, arm, M, ab5.get((t, arm)), main_.get((t, M))))
+
+    # R32 (2): trained without early termination (evaluated with it) vs the same arm trained with it, same seeds
+    for (t, arm) in sorted(main_):
+        if arm.endswith('__noterm'):
+            ref = arm[:-len('__noterm')]
+            comps.append(('noterm', t, arm, ref, main_.get((t, arm)), main_.get((t, ref))))
 
     vals, md, tex = {}, [], []
     cur = None
