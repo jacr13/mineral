@@ -141,7 +141,7 @@ def main():
         print(f'registered {n} runs of {args.batch}')
         return
 
-    os.chdir(os.path.join(FOCUS, 'code'))
+    os.chdir(os.path.abspath(os.path.join(HERE, '../..')))  # this checkout (code, code-adv, ...)
     if git('status', '--porcelain', 'mineral') and not args.dry_run and not args.commit:
         sys.exit('uncommitted changes in mineral/: commit them first (the stored commit must be the code that ran)')
     # generate task files and check they are committed
