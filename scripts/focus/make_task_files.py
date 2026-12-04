@@ -250,6 +250,9 @@ F_ARMS['f_fix_adv'] = dict(_N, actor_bootstrap='next_state', imitation_loss_type
 F_ARMS['f_fix_adv_gp10'] = dict(F_ARMS['f_fix_adv'], adv_gp_weight=10.0)
 F_ARMS['f_fix_adv_amp'] = dict(F_ARMS['f_fix_adv'], adv_gp_type='expert', adv_gp_weight=10.0)
 F_ARMS['f_fix_adv_upd1'] = dict(F_ARMS['f_fix_adv'], adv_disc_updates=1)
+# the chosen setting (tuning sweep p8advtune, 4 Dec: penalty weight 10 is the only one stable on both humanoids) with one
+# demonstration, as the main arm's f_fix_demos1 (Joao 2026-12-04)
+F_ARMS['f_fix_adv_gp10_demos1'] = dict(F_ARMS['f_fix_adv_gp10'], _n_trajs=1)
 # ordering test (p5order): positions-only matching; f_main_ot (all features) is the control
 F_ARMS['f_pos_ot'] = dict(_N, _positions=True)
 F_ARMS['f_pos_dtw'] = dict(_N, _positions=True, imitation_loss_type='softdtw')
