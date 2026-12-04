@@ -470,6 +470,10 @@ def arm_task_file(batch, task, arm):
         return ck10_task_file(batch, task, arm)
     if arm.endswith('__anneal'):
         return anneal_task_file(batch, task, arm)
+    if re.search(r'__n[0-9.]+lp$', arm):
+        return derived_task_file(batch, task, arm, re.search(r'__n([0-9.]+)lp$', arm), lambda m: f'_noise{float(m.group(1)):g}_lp')
+    if re.search(r'__st[0-9]+$', arm):
+        return derived_task_file(batch, task, arm, re.search(r'__st([0-9]+)$', arm), lambda m: f'_stand{int(m.group(1))}')
     if re.search(r'__n[0-9.]+$', arm):
         return noisy_task_file(batch, task, arm)
     if re.search(r'__d[0-9]+$', arm):
@@ -521,6 +525,20 @@ def anneal_task_file(batch, task, arm):
     shac['max_epochs'] = -(-int(shac['max_agent_steps']) // per_epoch)
     body['logdir'] = f'workdir/focus-{batch}-{task}-{arm}/$(date +%Y%m%d-%H%M%S.%2N)'
     return body
+
+
+def derived_task_file(batch, task, arm, match, tag):
+    """<arm>__n<sigma>lp: the noisy demonstrations low-pass filtered along time; <arm>__st<pct>: the clean ones with a
+    standing part of pct % inserted at the start (scripts/focus/make_derived_demos.py; writer R36 (3) and (2b), Joao
+    2026-12-04). The file sits in the shared inputs folder on the cluster (copied by Joao), like the noisy ones."""
+    base = arm[: match.start()]
+    body = arm_task_file(batch, task, base)
+    demo = {**TASKS, **REWARPED_TASKS}[task][0]
+    out = _replace_demo_file(body, demo, demo[:-3] + tag(match) + '.pt')
+    if out == body:
+        raise ValueError(f'{arm}: demonstration file {demo} not found in the task file')
+    out['logdir'] = f'workdir/focus-{batch}-{task}-{arm}/$(date +%Y%m%d-%H%M%S.%2N)'
+    return out
 
 
 def noisy_task_file(batch, task, arm):
