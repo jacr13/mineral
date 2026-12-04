@@ -299,3 +299,20 @@ p8probe:
   seeds: tuning
   tasks: [humanoid]
   arms: [bl_lwail]
+
+# First-order adversarial baseline (writer R36 (1), novelty review 3 Dec): the main arm (f_fix_ot__anneal) with a
+# transition discriminator in place of the transport reward, differentiated through DFlex. Discriminator settings on
+# the tuning seeds first (one change each against f_fix_adv), Hopper / Ant / Humanoid / SNU.
+p8advtune:
+  seeds: tuning
+  tasks: [hopper, ant, humanoid, snu_humanoid]
+  arms: [f_fix_adv__anneal, f_fix_adv_gp10__anneal, f_fix_adv_amp__anneal, f_fix_adv_upd1__anneal]
+  control: f_fix_adv__anneal
+
+# The reported row (reported seeds, clean demonstrations and sigma 2): generated with the default discriminator
+# settings; regenerate with the setting chosen in p8advtune before launch. Paired with p3main's f_fix_ot__anneal and
+# f_fix_ot__anneal__n2 (same seeds). The __n2 runs need the noisy demonstrations attached (launch.py --attach_input).
+p8adv:
+  seeds: reported
+  tasks: [hopper, ant, humanoid, snu_humanoid]
+  arms: [f_fix_adv__anneal, f_fix_adv__anneal__n2]

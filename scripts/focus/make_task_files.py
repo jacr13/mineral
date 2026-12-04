@@ -237,6 +237,19 @@ F_ARMS['f_fix_noalign_l2_exp'] = dict(F_ARMS['f_fix_noalign'], loss_ot_cost_type
 # slower than the main arm; cosine + log_exp with the same normaliser checks the main arm
 F_ARMS['f_fix_ab_l2_exp_dnorm'] = dict(F_ARMS['f_fix_ab_l2_exp'], loss_norm='demos', loss_norm_std_floor=1.0)
 F_ARMS['f_fix_ab_dnorm'] = dict(_N, actor_bootstrap='next_state', loss_norm='demos', loss_norm_std_floor=1.0)
+# First-order adversarial baseline (writer R36 (1), from the novelty review): the main arm's backbone and loop with the
+# transport reward replaced by a transition discriminator D(s, s') (states only), reward -log(1 - D) differentiated
+# through DFlex (focus.py, imitation_loss_type adversarial). The discriminator settings are written out in the task
+# file; the transport keys of FINAL stay in the file and are unused. Run as f_fix_adv[_<setting>]__anneal (the main
+# arm's schedule); tuning batch p8advtune, final row p8adv (clean and __n2).
+ADV = dict(adv_disc_units=[128, 128], adv_disc_lr=3e-4, adv_disc_updates=5, adv_disc_batch=1024, adv_gp_type='interp',
+           adv_gp_weight=1.0, adv_reward='gail', adv_reward_clip=10.0)
+F_ARMS['f_fix_adv'] = dict(_N, actor_bootstrap='next_state', imitation_loss_type='adversarial', **ADV)
+# discriminator settings of the tuning sweep (one change each against f_fix_adv): the GAIfO baseline's other penalty
+# weight (its tuned value on the humanoids), AMP's zero-centred penalty on expert inputs, one D step per epoch
+F_ARMS['f_fix_adv_gp10'] = dict(F_ARMS['f_fix_adv'], adv_gp_weight=10.0)
+F_ARMS['f_fix_adv_amp'] = dict(F_ARMS['f_fix_adv'], adv_gp_type='expert', adv_gp_weight=10.0)
+F_ARMS['f_fix_adv_upd1'] = dict(F_ARMS['f_fix_adv'], adv_disc_updates=1)
 # ordering test (p5order): positions-only matching; f_main_ot (all features) is the control
 F_ARMS['f_pos_ot'] = dict(_N, _positions=True)
 F_ARMS['f_pos_dtw'] = dict(_N, _positions=True, imitation_loss_type='softdtw')
