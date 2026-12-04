@@ -466,6 +466,8 @@ def arm_task_file(batch, task, arm):
     annealed f_fix_ot)."""
     if arm.endswith('__noterm'):
         return noterm_task_file(batch, task, arm)
+    if arm.endswith('__ck10'):
+        return ck10_task_file(batch, task, arm)
     if arm.endswith('__anneal'):
         return anneal_task_file(batch, task, arm)
     if re.search(r'__n[0-9.]+$', arm):
@@ -488,6 +490,20 @@ def noterm_task_file(batch, task, arm):
     env = body['task']['env']
     env.pop('early_termination', None)
     env['+early_termination'] = False
+    body['logdir'] = f'workdir/focus-{batch}-{task}-{arm}/$(date +%Y%m%d-%H%M%S.%2N)'
+    return body
+
+
+def ck10_task_file(batch, task, arm):
+    """<arm>__ck10: the arm unchanged, with a checkpoint every tenth of its epochs (10 %, 20 %, ..., 100 %; the agent
+    keeps the ten most recent, so all ten stay). For the restart gap at an early checkpoint (writer R30 (1), Joao
+    2026-12-04); the reported runs kept only final.pth."""
+    base = arm[: -len('__ck10')]
+    body = arm_task_file(batch, task, base)
+    shac = body['agent'].get('shac') or {}
+    if 'max_epochs' not in shac:
+        raise ValueError(f'{arm}: needs max_epochs (an __anneal arm)')
+    body['agent']['ckpt_every'] = -(-int(shac['max_epochs']) // 10)
     body['logdir'] = f'workdir/focus-{batch}-{task}-{arm}/$(date +%Y%m%d-%H%M%S.%2N)'
     return body
 

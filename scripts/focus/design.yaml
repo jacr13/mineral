@@ -180,7 +180,9 @@ p3main:
          f_fix_ab_l2_exp_dnorm__anneal, f_fix_ab_dnorm__anneal,
          # writer R36 (3) (Joao 2026-12-04): is the cosine (or the log map) why the main arm survives noise? L2 cost and exp map
          # each alone at sigma 2, Hopper / Ant / Humanoid / SNU, seeds 100-500 (Joao: five seeds)
-         f_fix_ab_cost_l2__anneal__n2, f_fix_ab_rew_exp__anneal__n2]
+         f_fix_ab_cost_l2__anneal__n2, f_fix_ab_rew_exp__anneal__n2,
+         # writer R30 (1) early checkpoint (Joao 2026-12-04): the main arm with a checkpoint every 10 % of training, seeds 100-500
+         f_fix_ot__anneal__ck10]
 
 # Second batch of the main arm (Joao 2026-11-29): same configuration, seeds and commit as p3main's f_fix_ot__anneal,
 # run again, so the rerun noise floor (R3 / R26 (3)) is measured on the main arm.
@@ -275,7 +277,11 @@ p6diag:
 p7ablate:
   seeds: reported
   n_seeds: 5
-  tasks: [hopper, ant, humanoid, snu_humanoid]
+  tasks: [hopper, ant, humanoid, snu_humanoid, cheetah, cartpoleswingup]
+  # hard min over K on HalfCheetah and CartPole too (Joao 2026-12-04: the one ablation above the main arm on both humanoids)
+  skip:
+    cheetah: [f_fix_ab_k2__anneal, f_fix_ab_k4__anneal, f_fix_ab_k16__anneal, f_fix_ab_kmean__anneal, f_fix_ab_uot_rho0.3__anneal, f_fix_ab_uot_rho1__anneal, f_fix_ab_uot_rho3__anneal, f_fix_ab_uot_rho10__anneal, f_fix_ab_uot_rho100__anneal, f_fix_ab_eps0.03__anneal, f_fix_ab_eps0.3__anneal, f_fix_ab_eps1__anneal, f_fix_ab_iters20__anneal, f_fix_ab_iters200__anneal, f_fix_ab_eps0.03_iters200__anneal, f_fix_ab_rew_neg__anneal, f_fix_ab_rew_exp__anneal, f_fix_ab_score_function__anneal, f_fix_ab_score_function_lr2e-4__anneal, f_fix_ab_dtw_subseq__anneal, f_fix_ab_ent_sapo__anneal, f_fix_ab_feat64__anneal]
+    cartpoleswingup: [f_fix_ab_k2__anneal, f_fix_ab_k4__anneal, f_fix_ab_k16__anneal, f_fix_ab_kmean__anneal, f_fix_ab_uot_rho0.3__anneal, f_fix_ab_uot_rho1__anneal, f_fix_ab_uot_rho3__anneal, f_fix_ab_uot_rho10__anneal, f_fix_ab_uot_rho100__anneal, f_fix_ab_eps0.03__anneal, f_fix_ab_eps0.3__anneal, f_fix_ab_eps1__anneal, f_fix_ab_iters20__anneal, f_fix_ab_iters200__anneal, f_fix_ab_eps0.03_iters200__anneal, f_fix_ab_rew_neg__anneal, f_fix_ab_rew_exp__anneal, f_fix_ab_score_function__anneal, f_fix_ab_score_function_lr2e-4__anneal, f_fix_ab_dtw_subseq__anneal, f_fix_ab_ent_sapo__anneal, f_fix_ab_feat64__anneal]
   arms: [f_fix_ab_k2__anneal, f_fix_ab_k4__anneal, f_fix_ab_k16__anneal, f_fix_ab_kmin__anneal,
          f_fix_ab_kmean__anneal, f_fix_ab_uot_rho0.3__anneal, f_fix_ab_uot_rho1__anneal,
          f_fix_ab_uot_rho3__anneal, f_fix_ab_uot_rho10__anneal, f_fix_ab_uot_rho100__anneal,
