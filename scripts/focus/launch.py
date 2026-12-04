@@ -110,6 +110,7 @@ def main():
     ap.add_argument('--register-from-index', default=None)
     ap.add_argument('--only', nargs='*', default=None, metavar='TASK:ARM:SEED', help='enqueue only these cells')
     ap.add_argument('--commit', default=None, help='code commit (default HEAD); relaunches keep the batch commit')
+    ap.add_argument('--git_branch', default='focus-wip', help='branch holding the commit (the cluster checks it out)')
     ap.add_argument('--attach_input', action='append', default=[], metavar='DEST=LOCAL_DIR',
                     help='input shipped with each run (spawner --attach_input), e.g. demos not on the cluster')
     ap.add_argument('--pack', action='store_true',
@@ -161,7 +162,7 @@ def main():
                '--deployment', 'slurm', '--docker', '--docker_image', IMAGE,
                '--gpu_constraint', args.gpu_constraint, '--supervisor_dir', SUPERVISOR,
                '--no-deploy_now', '--priority', str(args.priority), '--runtime', args.runtime,
-               '--git_commit', commit, '--git_branch', 'focus-wip', '--set', f'seed={seed}']
+               '--git_commit', commit, '--git_branch', args.git_branch, '--set', f'seed={seed}']
         if args.gpu_type:
             cmd += ['--gpu_type', args.gpu_type]
         if args.cluster:
