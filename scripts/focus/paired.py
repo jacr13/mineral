@@ -12,7 +12,8 @@ never printed.
 
 Sets (R2): every ablation arm vs f_main_ot (4 tasks); f_main_dtw, f_main_noalign vs f_main_ot (6 tasks); f_main_ot
 vs every baseline (6 tasks); f_ab_demos1 vs every baseline (4 tasks); every noisy arm vs its clean control;
-f_zo_ppo, f_zo_sac vs the p4zo control. noterm (R32 (2)): every <arm>__noterm vs <arm>. R3: the p4zo control vs the p3main control (same configuration and seeds,
+f_zo_ppo, f_zo_sac vs the p4zo control. noterm (R32 (2)): every <arm>__noterm vs <arm>.
+advfirstorder: the first-order adversarial arms of p8adv (5 seeds) vs FOCUS with the same demonstrations. R3: the p4zo control vs the p3main control (same configuration and seeds,
 other run / GPU), the noise floor of "the same configuration run twice".
 Since 29 Nov: the main arm f_fix_ot__anneal against the arm as run, its variants, the baselines, its noise and
 few-demonstration arms; mainablation (f_fix_ab_<x>__anneal vs the main arm, 4 tasks) and mainrerun (the main arm in
@@ -42,7 +43,7 @@ HARD = ['ant', 'humanoid', 'snu_humanoid']
 BASELINES = ['bl_gaifo_tuned', 'bl_maad_tuned', 'bl_dac', 'bl_opolo', 'bl_pwil_tuned', 'bl_lwail', 'bl_oops_tuned',
              'bl_ild_tuned', 'bl_diffmimic', 'bl_bco', 'bl_gail_tuned', 'bl_bc']
 NB = 10_000
-MIN_N = {'mainablation5': 5}  # paired seeds a cell needs (10 otherwise)
+MIN_N = {'mainablation5': 5, 'advfirstorder': 5}  # paired seeds a cell needs (10 otherwise)
 
 
 def load(batch):
@@ -156,6 +157,15 @@ def main():
         if arm.endswith('__noterm'):
             ref = arm[:-len('__noterm')]
             comps.append(('noterm', t, arm, ref, main_.get((t, arm)), main_.get((t, ref))))
+
+    # First-order adversarial baseline (Joao 2026-12-04, branch focus-adv, batch p8adv, 5 seeds): each arm against
+    # FOCUS's arm with the same demonstrations (clean, sigma 2, one demonstration), same seeds
+    adv = load('p8adv') if os.path.exists(os.path.join(table.DATA, 'snapshot_p8adv.tsv')) else {}
+    adv_ref = {'f_fix_adv_gp10__anneal': M, 'f_fix_adv_gp10__anneal__n2': M + '__n2',
+               'f_fix_adv_gp10_demos1__anneal': 'f_fix_demos1__anneal'}
+    for (t, arm) in sorted(adv):
+        if arm in adv_ref:
+            comps.append(('advfirstorder', t, arm, adv_ref[arm], adv.get((t, arm)), main_.get((t, adv_ref[arm]))))
 
     vals, md, tex = {}, [], []
     cur = None
