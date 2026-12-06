@@ -41,7 +41,9 @@ CELLS += [(t, f'{a}{s}') for a in ('bl_opolo', 'bl_dac', 'bl_ild_tuned') for s i
 CELLS += [(t, 'bl_lwail') for t in ('hopper', 'ant', 'humanoid', 'snu_humanoid')]
 # R37 (3), 6 Dec: the main arm with the reward sign reversed (batch p7ablate, five seeds): does it learn to fall?
 CELLS += [(t, 'f_fix_ab_rew_neg__anneal') for t in ('hopper', 'ant', 'humanoid', 'snu_humanoid')]
-BATCHES = ('p3main', 'p7ablate')  # a (task, arm) cell is in one of them
+# R38 (4), 7 Dec: the first-order adversarial baseline trained without termination (p8adv2) and with it (p8adv)
+CELLS += [(t, a) for a in ('f_fix_adv_gp10__anneal__noterm', 'f_fix_adv_gp10__anneal') for t in ('ant', 'humanoid')]
+BATCHES = ('p3main', 'p7ablate', 'p8adv', 'p8adv2')  # a (task, arm) cell is in one of them
 CACHE = os.path.join(table.DATA, 'eplen_p3main.tsv')
 COLS = ['run_id', 'task', 'arm', 'seed', 'episodes', 'mean_len', 'full']
 

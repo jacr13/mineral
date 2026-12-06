@@ -13,7 +13,8 @@ never printed.
 Sets (R2): every ablation arm vs f_main_ot (4 tasks); f_main_dtw, f_main_noalign vs f_main_ot (6 tasks); f_main_ot
 vs every baseline (6 tasks); f_ab_demos1 vs every baseline (4 tasks); every noisy arm vs its clean control;
 f_zo_ppo, f_zo_sac vs the p4zo control. noterm (R32 (2)): every <arm>__noterm vs <arm>.
-advfirstorder: the first-order adversarial arms of p8adv vs FOCUS with the same demonstrations. noisecost (R37 (2)):
+advfirstorder: the first-order adversarial arms of p8adv vs FOCUS with the same demonstrations. advbest / advnoterm / advnotermvsfocus / advhard: R38 (3) / (4) / (2), see
+main(). noisecost (R37 (2)):
 the squared Euclidean cost and the exp map at sigma 2 (5 seeds) vs the main arm at sigma 2. ildanneal (R37 (8)):
 bl_ild_tuned__anneal vs the main arm. advfollowup: the p8advx arms (sigma 0.3 / 1, filtered sigma 2, standing insert)
 vs FOCUS with the same demonstrations. R3: the p4zo control vs the p3main control (same configuration and seeds,
@@ -177,6 +178,24 @@ def main():
         if arm.startswith('f_fix_adv_gp10__anneal__'):
             ref = M + arm[len('f_fix_adv_gp10__anneal'):]
             comps.append(('advfollowup', t, arm, ref, advx.get((t, arm)), main_.get((t, ref))))
+    # R38 (3), (4) (batch p8adv2, ten seeds): the per-task best of the four tuning settings against FOCUS; the
+    # adversarial baseline trained without termination against itself with termination (p8adv) and against FOCUS's
+    # __noterm; R38 (2) (batch p8adv3): the selected hardened variant against FOCUS with the same demonstrations
+    adv2 = load('p8adv2') if os.path.exists(os.path.join(table.DATA, 'snapshot_p8adv2.tsv')) else {}
+    for (t, arm) in sorted(adv2):
+        if arm.endswith('__noterm'):
+            base = arm[:-len('__noterm')]
+            comps.append(('advnoterm', t, arm, base, adv2.get((t, arm)), adv.get((t, base))))
+            comps.append(('advnotermvsfocus', t, arm, M + '__noterm', adv2.get((t, arm)), main_.get((t, M + '__noterm'))))
+        else:
+            comps.append(('advbest', t, arm, M, adv2.get((t, arm)), main_.get((t, M))))
+    adv3 = load('p8adv3') if os.path.exists(os.path.join(table.DATA, 'snapshot_p8adv3.tsv')) else {}
+    adv3_ref = {'f_fix_adv_sn__anneal': M, 'f_fix_adv_sn__anneal__n2': M + '__n2',
+                'f_fix_adv_sn_demos1__anneal': 'f_fix_demos1__anneal'}
+    for (t, arm) in sorted(adv3):
+        if arm in adv3_ref:
+            comps.append(('advhard', t, arm, adv3_ref[arm], adv3.get((t, arm)), main_.get((t, adv3_ref[arm]))))
+
     # R37 (2): FOCUS with the squared Euclidean cost and with the exp map at sigma 2 (5 seeds) against the main arm at
     # sigma 2; R37 (8): ILD in its annealed form against the main arm (ten seeds)
     for arm in ('f_fix_ab_cost_l2__anneal__n2', 'f_fix_ab_rew_exp__anneal__n2'):
