@@ -207,13 +207,34 @@ class FOCUS(SHAC):
         if self.loss_feature_dims is not None:
             obs_dim = len(self.loss_feature_dims)
         units = [int(u) for u in cfg.get("adv_disc_units", [128, 128])]
+        # Hardening (writer R38 (1), 6 Dec), each off by default:
+        # - adv_disc_spectral_norm: spectral normalisation of every linear layer of D (Miyato et al. 2018). LayerNorm is
+        #   dropped then (it is not 1-Lipschitz and would undo the bound); the gradient penalty stays as configured.
+        # - adv_replay_size > 0: replay of past agent transitions for D only (AMP): half of each update's agent
+        #   negatives come from a FIFO buffer of earlier rollouts' transitions (raw states, detached; normalised with the
+        #   current statistics when used). The policy never sees the buffer; its update stays on-policy.
+        # - adv_disc_lr_schedule "linear": D's learning rate follows the actor's linear schedule (same ratio to its start).
+        self.adv_disc_sn = bool(cfg.get("adv_disc_spectral_norm", False))
+        norm_type = None if self.adv_disc_sn else "LayerNorm"
         # the GAIfO baseline's discriminator (cfgs/agent/GAIfO/DFlex.yaml): MLP 128-128, LayerNorm, SiLU, on [s, s']
         self.adv_disc = TransitionDiscriminator(
             {"obs": (obs_dim,)}, use_actions=False,
-            mlp_kwargs={"units": units, "norm_type": "LayerNorm", "act_type": "SiLU"},
+            mlp_kwargs={"units": units, "norm_type": norm_type, "act_type": "SiLU"},
         ).to(self.device)
+        if self.adv_disc_sn:
+            for name, mod in list(self.adv_disc.named_modules()):
+                if isinstance(mod, nn.Linear):
+                    nn.utils.parametrizations.spectral_norm(mod)
         self.adv_disc.requires_grad_(False)  # trainable only inside _adv_train_discriminator
-        self.adv_disc_optim = torch.optim.Adam(self.adv_disc.parameters(), lr=float(cfg.get("adv_disc_lr", 3e-4)))
+        self.adv_disc_lr = float(cfg.get("adv_disc_lr", 3e-4))
+        self.adv_disc_optim = torch.optim.Adam(self.adv_disc.parameters(), lr=self.adv_disc_lr)
+        self.adv_disc_lr_schedule = cfg.get("adv_disc_lr_schedule", "constant")
+        if self.adv_disc_lr_schedule not in ("constant", "linear"):
+            raise ValueError(f"Invalid adv_disc_lr_schedule: {self.adv_disc_lr_schedule}")
+        self.adv_replay_size = int(cfg.get("adv_replay_size", 0))
+        self._adv_buf_prev, self._adv_buf_next = None, None  # {key: [size, D]} raw states, allocated on first use
+        self._adv_buf_ptr = 0
+        self._adv_buf_count = 0
         self.adv_disc_updates = int(cfg.get("adv_disc_updates", 5))
         self.adv_disc_batch = int(cfg.get("adv_disc_batch", 1024))
         # interp: WGAN-GP, (|grad D| - 1)^2 on random interpolates of expert and agent inputs (the penalty of the GAIfO /
@@ -239,7 +260,8 @@ class FOCUS(SHAC):
         self._adv_exp_obs = {k: v[n_idx, t_idx] for k, v in obs.items()}
         self._adv_exp_next = {k: v[n_idx, t_idx] for k, v in next_obs.items()}
         print(f"FOCUS adversarial: {n_idx.numel()} expert transitions from {N} demonstrations; D {units}, "
-              f"gp {self.adv_gp_type} x {self.adv_gp_weight:g}, {self.adv_disc_updates} updates / epoch")
+              f"gp {self.adv_gp_type} x {self.adv_gp_weight:g}, {self.adv_disc_updates} updates / epoch, "
+              f"spectral norm {self.adv_disc_sn}, replay {self.adv_replay_size}, D lr {self.adv_disc_lr_schedule}")
 
     def update_actor(self):
         results = collections.defaultdict(list)
@@ -855,7 +877,11 @@ class FOCUS(SHAC):
                                self._adv_features({k: v[:, None] for k, v in e_next.items()})[:, 0]], dim=-1)
 
         self.timer.start("train/compute_actor_loss/disc_update")
-        info = self._adv_train_discriminator(x_exp, x_agent.detach().reshape(-1, x_agent.shape[-1]))
+        x_replay = self._adv_replay_sample(obs_rms) if self.adv_replay_size > 0 else None
+        info = self._adv_train_discriminator(x_exp, x_agent.detach().reshape(-1, x_agent.shape[-1]), x_replay)
+        if self.adv_replay_size > 0:  # after the update: the buffer holds earlier rollouts only
+            self._adv_replay_add(prev_window, obs_window, obs_rms)
+            info["adv_replay_count"] = torch.tensor(float(self._adv_buf_count))
         self.timer.end("train/compute_actor_loss/disc_update")
 
         logits = self.adv_disc.logits_from_features(x_agent)  # [B, T]; D's parameters are frozen here
@@ -873,19 +899,80 @@ class FOCUS(SHAC):
         info["_exp_features"] = x_exp
         return self._shape_rewards(rewards), info
 
+    def _adv_raw(self, window, obs_rms):
+        """{key: (B, T, D)} normalised window -> {key: (B*T, D)} states in the space the buffer keeps: raw states when
+        the normalisation is the running obs_rms (it changes), the normalised ones when it is fixed (loss_norm demos)."""
+        out = {}
+        for k, v in window.items():
+            v = v.detach()
+            if self.loss_norm_stats is None and obs_rms is not None:
+                v = obs_rms[k].unnormalize(v)
+            out[k] = v.reshape(-1, v.shape[-1])
+        return out
+
+    @torch.no_grad()
+    def _adv_replay_add(self, prev_window, obs_window, obs_rms):
+        prev, nxt = self._adv_raw(prev_window, obs_rms), self._adv_raw(obs_window, obs_rms)
+        keep = torch.ones(next(iter(prev.values())).shape[0], dtype=torch.bool, device=self.device)
+        for v in list(prev.values()) + list(nxt.values()):
+            keep &= torch.isfinite(v).all(-1)
+        if self._adv_buf_prev is None:
+            size = self.adv_replay_size
+            self._adv_buf_prev = {k: torch.zeros(size, v.shape[-1], device=self.device) for k, v in prev.items()}
+            self._adv_buf_next = {k: torch.zeros(size, v.shape[-1], device=self.device) for k, v in nxt.items()}
+        n = int(keep.sum())
+        if n == 0:
+            return
+        n_put = min(n, self.adv_replay_size)
+        idx = (self._adv_buf_ptr + torch.arange(n_put, device=self.device)) % self.adv_replay_size
+        for buf, src in ((self._adv_buf_prev, prev), (self._adv_buf_next, nxt)):
+            for k in buf:
+                buf[k][idx] = src[k][keep][-n_put:].float()
+        self._adv_buf_ptr = int((self._adv_buf_ptr + n_put) % self.adv_replay_size)
+        self._adv_buf_count = int(min(self._adv_buf_count + n_put, self.adv_replay_size))
+
+    @torch.no_grad()
+    def _adv_replay_sample(self, obs_rms):
+        """D inputs [n, 2Z] of past agent transitions (normalised with the current statistics), or None if too few."""
+        if self._adv_buf_prev is None or self._adv_buf_count < self.adv_disc_batch:
+            return None
+        n = self.adv_disc_updates * self.adv_disc_batch // 2
+        idx = torch.randint(0, self._adv_buf_count, (n,), device=self.device)
+        prev = {k: v[idx] for k, v in self._adv_buf_prev.items()}
+        nxt = {k: v[idx] for k, v in self._adv_buf_next.items()}
+        if self.loss_norm_stats is None and obs_rms is not None:
+            prev, nxt = self._adv_normalize(prev, obs_rms), self._adv_normalize(nxt, obs_rms)
+        return torch.cat([self._adv_features({k: v[:, None] for k, v in prev.items()})[:, 0],
+                          self._adv_features({k: v[:, None] for k, v in nxt.items()})[:, 0]], dim=-1)
+
     @torch.enable_grad()
-    def _adv_train_discriminator(self, x_exp, x_agent):
+    def _adv_train_discriminator(self, x_exp, x_agent, x_replay=None):
         """adv_disc_updates Adam steps of BCE (expert 1, agent 0) + adv_gp_weight x gradient penalty, on minibatches
-        of adv_disc_batch expert and agent transitions (inputs detached). Returns the mean metrics (adv_disc_*)."""
+        of adv_disc_batch expert and agent transitions (inputs detached); with x_replay (past agent transitions), half
+        of each minibatch's agent negatives come from it. Returns the mean metrics (adv_disc_*)."""
         x_agent = x_agent[torch.isfinite(x_agent).all(-1)]
         x_exp = x_exp[torch.isfinite(x_exp).all(-1)]
         if x_agent.shape[0] == 0 or x_exp.shape[0] == 0 or self.adv_disc_updates <= 0:
             return {}
+        if x_replay is not None:
+            x_replay = x_replay[torch.isfinite(x_replay).all(-1)]
+            if x_replay.shape[0] == 0:
+                x_replay = None
+        if self.adv_disc_lr_schedule == "linear":  # the actor's current lr relative to its start
+            ratio = self.actor_optim.param_groups[0]["lr"] / self.actor_lr
+            for g in self.adv_disc_optim.param_groups:
+                g["lr"] = self.adv_disc_lr * ratio
         disc = self.adv_disc
         disc.requires_grad_(True)
         logs = []
         for _ in range(self.adv_disc_updates):
-            xa = x_agent[torch.randint(0, x_agent.shape[0], (self.adv_disc_batch,), device=x_agent.device)]
+            if x_replay is None:
+                xa = x_agent[torch.randint(0, x_agent.shape[0], (self.adv_disc_batch,), device=x_agent.device)]
+            else:
+                half = self.adv_disc_batch // 2
+                xa = torch.cat([
+                    x_agent[torch.randint(0, x_agent.shape[0], (self.adv_disc_batch - half,), device=x_agent.device)],
+                    x_replay[torch.randint(0, x_replay.shape[0], (half,), device=x_replay.device)]])
             xe = x_exp[torch.randint(0, x_exp.shape[0], (self.adv_disc_batch,), device=x_exp.device)]
             loss, m = discriminator_loss(disc.logits_from_features(xe), disc.logits_from_features(xa))
             if self.adv_gp_weight > 0:

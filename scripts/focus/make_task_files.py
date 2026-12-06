@@ -253,6 +253,16 @@ F_ARMS['f_fix_adv_upd1'] = dict(F_ARMS['f_fix_adv'], adv_disc_updates=1)
 # the chosen setting (tuning sweep p8advtune, 4 Dec: penalty weight 10 is the only one stable on both humanoids) with one
 # demonstration, as the main arm's f_fix_demos1 (Joao 2026-12-04)
 F_ARMS['f_fix_adv_gp10_demos1'] = dict(F_ARMS['f_fix_adv_gp10'], _n_trajs=1)
+# Hardened discriminators (writer R38 (1), confirmed by Joao 2026-12-06), each against the adopted gp10 setting; only D
+# changes, the policy update stays on-policy. sn: spectral normalisation of D's linear layers, no LayerNorm and, as in
+# SN-GAN, no gradient penalty; replay: AMP's buffer of past agent transitions (10^5) for half of D's negatives; lrlin:
+# D's learning rate on the actor's linear schedule; hard: the three together. Selected on the tuning seeds (p8advhard:
+# fewest runs below 0.5 over Humanoid and SNU Humanoid x seeds 10/20/30, ties by the mean) before any reported seed.
+F_ARMS['f_fix_adv_sn'] = dict(F_ARMS['f_fix_adv_gp10'], adv_disc_spectral_norm=True, adv_gp_weight=0.0)
+F_ARMS['f_fix_adv_replay'] = dict(F_ARMS['f_fix_adv_gp10'], adv_replay_size=100000)
+F_ARMS['f_fix_adv_lrlin'] = dict(F_ARMS['f_fix_adv_gp10'], adv_disc_lr_schedule='linear')
+F_ARMS['f_fix_adv_hard'] = dict(F_ARMS['f_fix_adv_gp10'], adv_disc_spectral_norm=True, adv_gp_weight=0.0,
+                                adv_replay_size=100000, adv_disc_lr_schedule='linear')
 # ordering test (p5order): positions-only matching; f_main_ot (all features) is the control
 F_ARMS['f_pos_ot'] = dict(_N, _positions=True)
 F_ARMS['f_pos_dtw'] = dict(_N, _positions=True, imitation_loss_type='softdtw')

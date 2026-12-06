@@ -309,6 +309,14 @@ p8advtune:
   arms: [f_fix_adv__anneal, f_fix_adv_gp10__anneal, f_fix_adv_amp__anneal, f_fix_adv_upd1__anneal]
   control: f_fix_adv__anneal
 
+# Hardened discriminators (writer R38 (1), Joao 2026-12-06): tuning seeds, the two humanoids; selection rule fixed in
+# advance: fewest runs below 0.5 over the six tuning runs, ties by the mean.
+p8advhard:
+  seeds: tuning
+  tasks: [humanoid, snu_humanoid]
+  arms: [f_fix_adv_sn__anneal, f_fix_adv_replay__anneal, f_fix_adv_lrlin__anneal, f_fix_adv_hard__anneal]
+  control: f_fix_adv_sn__anneal
+
 # The reported row (reported seeds, clean demonstrations and sigma 2): generated with the default discriminator
 # settings; regenerate with the setting chosen in p8advtune before launch. Paired with p3main's f_fix_ot__anneal and
 # f_fix_ot__anneal__n2 (same seeds). The __n2 runs need the noisy demonstrations attached (launch.py --attach_input).
