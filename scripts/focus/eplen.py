@@ -39,6 +39,9 @@ CELLS += [(t, 'f_fix_ab_alive__anneal') for t in ('hopper', 'ant', 'humanoid', '
 CELLS += [(t, f'{a}__noterm') for a in ('f_fix_ot__anneal', 'bl_lwail') for t in ('hopper', 'ant', 'humanoid', 'snu_humanoid')]
 CELLS += [(t, f'{a}{s}') for a in ('bl_opolo', 'bl_dac', 'bl_ild_tuned') for s in ('__noterm', '') for t in ('ant', 'humanoid')]
 CELLS += [(t, 'bl_lwail') for t in ('hopper', 'ant', 'humanoid', 'snu_humanoid')]
+# R37 (3), 6 Dec: the main arm with the reward sign reversed (batch p7ablate, five seeds): does it learn to fall?
+CELLS += [(t, 'f_fix_ab_rew_neg__anneal') for t in ('hopper', 'ant', 'humanoid', 'snu_humanoid')]
+BATCHES = ('p3main', 'p7ablate')  # a (task, arm) cell is in one of them
 CACHE = os.path.join(table.DATA, 'eplen_p3main.tsv')
 COLS = ['run_id', 'task', 'arm', 'seed', 'episodes', 'mean_len', 'full']
 
@@ -48,7 +51,7 @@ def main():
     if os.path.exists(CACHE):
         cache = {r['run_id']: r for r in csv.DictReader(open(CACHE), delimiter='\t')}
     rows = [r for r in csv.DictReader(open(os.path.join(table.DATA, 'manifest.tsv')), delimiter='\t')
-            if r['batch'] == 'p3main' and (r['task'], r['arm']) in CELLS]
+            if r['batch'] in BATCHES and (r['task'], r['arm']) in CELLS]
     latest = {}
     for r in rows:  # the latest row of a (cell, seed) is the run that counts
         latest[(r['task'], r['arm'], r['seed'])] = r
