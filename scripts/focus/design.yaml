@@ -312,6 +312,19 @@ p8advtune:
 # The reported row (reported seeds, clean demonstrations and sigma 2): generated with the default discriminator
 # settings; regenerate with the setting chosen in p8advtune before launch. Paired with p3main's f_fix_ot__anneal and
 # f_fix_ot__anneal__n2 (same seeds). The __n2 runs need the noisy demonstrations attached (launch.py --attach_input).
+p8adv2:
+  seeds: reported
+  n_seeds: 10
+  # writer R38 (confirmed by Joao 2026-12-06), ten reported seeds. (3) per-task best of the four tuning settings
+  # (p8advtune: no failed tuning seed with the default penalty on Humanoid, nor with one discriminator update on SNU
+  # Humanoid), clean; (4) the adopted setting (penalty 10) trained without early termination on Ant and Humanoid.
+  # The hardened variants of R38 (1) / (2) are added here once selected on the tuning seeds.
+  tasks: [ant, humanoid, snu_humanoid]
+  arms: [f_fix_adv__anneal, f_fix_adv_upd1__anneal, f_fix_adv_gp10__anneal__noterm]
+  skip:
+    ant: [f_fix_adv__anneal, f_fix_adv_upd1__anneal]
+    humanoid: [f_fix_adv_upd1__anneal]
+    snu_humanoid: [f_fix_adv__anneal, f_fix_adv_gp10__anneal__noterm]
 p8advx:
   seeds: reported
   n_seeds: 5
