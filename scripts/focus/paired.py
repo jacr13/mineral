@@ -15,7 +15,8 @@ vs every baseline (6 tasks); f_ab_demos1 vs every baseline (4 tasks); every nois
 f_zo_ppo, f_zo_sac vs the p4zo control. noterm (R32 (2)): every <arm>__noterm vs <arm>.
 advfirstorder: the first-order adversarial arms of p8adv vs FOCUS with the same demonstrations. noisecost (R37 (2)):
 the squared Euclidean cost and the exp map at sigma 2 (5 seeds) vs the main arm at sigma 2. ildanneal (R37 (8)):
-bl_ild_tuned__anneal vs the main arm. R3: the p4zo control vs the p3main control (same configuration and seeds,
+bl_ild_tuned__anneal vs the main arm. advfollowup: the p8advx arms (sigma 0.3 / 1, filtered sigma 2, standing insert)
+vs FOCUS with the same demonstrations. R3: the p4zo control vs the p3main control (same configuration and seeds,
 other run / GPU), the noise floor of "the same configuration run twice".
 Since 29 Nov: the main arm f_fix_ot__anneal against the arm as run, its variants, the baselines, its noise and
 few-demonstration arms; mainablation (f_fix_ab_<x>__anneal vs the main arm, 4 tasks) and mainrerun (the main arm in
@@ -45,7 +46,7 @@ HARD = ['ant', 'humanoid', 'snu_humanoid']
 BASELINES = ['bl_gaifo_tuned', 'bl_maad_tuned', 'bl_dac', 'bl_opolo', 'bl_pwil_tuned', 'bl_lwail', 'bl_oops_tuned',
              'bl_ild_tuned', 'bl_diffmimic', 'bl_bco', 'bl_gail_tuned', 'bl_bc']
 NB = 10_000
-MIN_N = {'mainablation5': 5, 'advfirstorder': 5, 'noisecost': 5}  # paired seeds a cell needs (10 otherwise)
+MIN_N = {'mainablation5': 5, 'advfirstorder': 5, 'noisecost': 5, 'advfollowup': 5}  # paired seeds a cell needs (10 otherwise)
 
 
 def load(batch):
@@ -169,6 +170,13 @@ def main():
         if arm in adv_ref:
             comps.append(('advfirstorder', t, arm, adv_ref[arm], adv.get((t, arm)), main_.get((t, adv_ref[arm]))))
 
+    # Follow-ups of the adversarial baseline (batch p8advx, 5 seeds): sigma 0.3 / 1, the filtered sigma 2 and the
+    # standing-insert demonstrations, each against FOCUS with the same demonstrations
+    advx = load('p8advx') if os.path.exists(os.path.join(table.DATA, 'snapshot_p8advx.tsv')) else {}
+    for (t, arm) in sorted(advx):
+        if arm.startswith('f_fix_adv_gp10__anneal__'):
+            ref = M + arm[len('f_fix_adv_gp10__anneal'):]
+            comps.append(('advfollowup', t, arm, ref, advx.get((t, arm)), main_.get((t, ref))))
     # R37 (2): FOCUS with the squared Euclidean cost and with the exp map at sigma 2 (5 seeds) against the main arm at
     # sigma 2; R37 (8): ILD in its annealed form against the main arm (ten seeds)
     for arm in ('f_fix_ab_cost_l2__anneal__n2', 'f_fix_ab_rew_exp__anneal__n2'):
