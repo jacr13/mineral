@@ -774,6 +774,40 @@ class RejoinTeacher:
             out.append((dd, nn, tm.gather(1, nn[:, None])[:, 0]))
         return tuple(torch.cat(z) for z in zip(*out))
 
+    def set_horizon(self, K):
+        """Change the rejoin horizon; the admissible window starts follow (as in __init__ / extend)."""
+        self.K = int(K)
+        t = torch.arange(self.T, device=self.device)[None]
+        margin = int(self.offsets.max().clamp_min(0).item()) + 2
+        self.window_ok = (t >= 3) & (t <= (self.lengths[:, None] - self.K - margin))
+        if not self.window_ok.any():
+            raise ValueError(f'demonstrations too short for a rejoin horizon of {self.K}')
+
+    def choose_horizon(self, x, candidates, tol=0.0):
+        """Automatic horizon (Joao): label the batch x with every candidate K, replay each chosen plan and measure the
+        median distance of its end state to the window's target, in demo steps (the miss). Keep the largest K whose
+        miss is within (1 + tol) of the smallest. Uses states and the simulator only; every step is counted.
+        Returns the chosen K and the miss per candidate."""
+        miss = {}
+        for K in sorted(candidates):
+            self.set_horizon(K)
+            self.label(x)
+            _, plan, traj, jj = self.last_choice
+            sim, size = self._sim(x.shape[0])
+            with torch.no_grad():
+                pad = size - x.shape[0]
+                y = torch.cat([x, x[:1].expand(pad, -1)]) if pad else x
+                p = torch.cat([plan, plan[:1].expand(pad, -1, -1)]) if pad else plan
+                for k in range(p.shape[1]):
+                    y = sim(y, p[:, k], grad=False)
+                y = y[: x.shape[0]]
+                d = ((y[:, None] - self.targets(traj, jj, x)) * self.w).norm(dim=-1).min(-1).values
+            miss[K] = float(d.median()) / self.demo_step
+        best = min(miss.values())
+        K = max(k for k, v in miss.items() if v <= (1.0 + tol) * best)
+        self.set_horizon(K)
+        return K, miss
+
     @torch.no_grad()
     def early_stop_points(self, x, plan, traj=None, jj=None):
         """First step k in early_stop_min .. K - 1 at which the replayed plan is back on expert data (0 = none),
@@ -1743,17 +1777,28 @@ class MENTOR(Agent):
         self.pending_advantage = []
         self.teacher.anchor_to(self.policy)
         auto_noise = float(cfg.gate.get('auto_noise', 0.0))
-        if auto_noise > 0:  # tau = factor x median teacher cost on states a few noisy demo-replay steps away
+
+        def calibrate_gate():  # tau = factor x median teacher cost on states a few noisy demo-replay steps away
             n_cal = int(cfg.gate.get('auto_batches', 3))
             xs = self.replay_demo_states(n_cal * int(cfg.teacher.batch), int(cfg.gate.get('auto_steps', 4)), auto_noise)
             _, _, c_cal = self.label(xs, n_cal)
-            gate_tau, gate_q = float(cfg.gate.get('auto_factor', 2.0)) * c_cal.median().item(), 0.0
+            tau = float(cfg.gate.get('auto_factor', 2.0)) * c_cal.median().item()
             self.pending_advantage = []
-            print(f'[MENTOR] calibrated gate: tau = {gate_tau:.4g} (median calibration cost {c_cal.median().item():.4g})')
-            self.writer.add(
-                self.agent_steps, {'gate/auto_tau': gate_tau, 'gate/calibration_cost_median': c_cal.median().item()}
-            )
+            print(f'[MENTOR] calibrated gate: tau = {tau:.4g} (median calibration cost {c_cal.median().item():.4g})')
+            self.writer.add(self.agent_steps, {'gate/auto_tau': tau, 'gate/calibration_cost_median': c_cal.median().item()})
             self.writer.write()
+            return tau
+
+        if auto_noise > 0:
+            gate_tau, gate_q = calibrate_gate(), 0.0
+        # automatic horizon (teacher.auto_horizon.candidates non-empty): at round 1, and every `every` rounds after if
+        # every > 0, the teacher labels one batch of visited states with each candidate K and keeps the K whose plans
+        # end closest to their demo targets (see RejoinTeacher.choose_horizon); the gate is recalibrated if K changes
+        ah = cfg.teacher.get('auto_horizon', {}) or {}
+        ah_cands = [int(k) for k in (ah.get('candidates', []) or [])]
+        ah_every, ah_tol = int(ah.get('every', 0)), float(ah.get('tol', 0.0))
+        if ah_cands and (str(cfg.teacher.get('early_stop', 'off')) != 'off' or not hasattr(self.teacher, 'choose_horizon')):
+            raise ValueError('teacher.auto_horizon needs the rejoin teacher without early_stop')
         if int(cfg.get('bootstrap', {}).get('teacher_steps', 0)) > 0 and self.round == 0:
             self.teacher_demonstrations()
         while self.round < rounds:
@@ -1776,6 +1821,20 @@ class MENTOR(Agent):
             visited = self.collect()
             self.last_visited = visited
             t_roll = time.time() - t0
+            horizon_stats = {}
+            if ah_cands and (self.round == 1 or (ah_every > 0 and (self.round - 1) % ah_every == 0)):
+                g = torch.Generator(device=self.device)
+                g.manual_seed(self.seed * 1000 + self.round)
+                xb = visited[torch.randperm(visited.shape[0], device=self.device, generator=g)[: int(cfg.teacher.batch)]]
+                K_old = self.teacher.K
+                with torch.random.fork_rng(devices=[self.device]):
+                    K_new, miss = self.teacher.choose_horizon(xb, ah_cands, ah_tol)
+                print(f'[MENTOR] round {self.round}: horizon {K_old} -> {K_new}, miss (demo steps) '
+                      + ', '.join(f'K{k}: {v:.3f}' for k, v in miss.items()))
+                horizon_stats = {f'horizon/miss_k{k}': v for k, v in miss.items()}
+                if K_new != K_old and auto_noise > 0:
+                    gate_tau = calibrate_gate()
+            horizon_stats['horizon/K'] = float(self.teacher.K)
             # reward-free signal (candidate for choosing the horizon and the gate without the task return): distance of
             # the learner's rollout states, collected with the policy of the previous round, to the nearest demo state
             dd = self.demo_distance(visited)
@@ -1822,6 +1881,7 @@ class MENTOR(Agent):
             q = torch.quantile(cost, torch.tensor([0.1, 0.5, 0.9], device=self.device))
             self._log_round(
                 {
+                    **horizon_stats,
                     'train/teacher_cost_q10': q[0].item(),
                     'train/teacher_cost_q50': q[1].item(),
                     'train/teacher_cost_q90': q[2].item(),

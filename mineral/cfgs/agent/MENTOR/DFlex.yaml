@@ -99,6 +99,13 @@ mentor:
     early_stop_m: 3
     early_stop_after: 1
     early_stop_min: 1  # never stop the plan before this step
+    # automatic horizon: at round 1 (and every `every` rounds after, if > 0) label one batch with each candidate K,
+    # replay the plans, keep the largest K whose median end-of-plan miss (demo steps) is within (1 + tol) of the best.
+    # Empty candidates: horizon is fixed.
+    auto_horizon:
+      candidates: []
+      every: 0
+      tol: 0.0
     lr: 0.2
     action_reg: 0.05
     phase_offsets: [-2, -1, 0, 1, 2, 3, 4, 5, 6]

@@ -75,6 +75,12 @@ PARTS = {
     'esmin2': {'teacher.early_stop_min': 2},
     'esmin3': {'teacher.early_stop_min': 3},
     'esmin4': {'teacher.early_stop_min': 4},
+    # automatic horizon (Joao, 6 Dec): the teacher picks K among candidates at round 1 by its end-of-plan miss; the
+    # configured horizon (12) is only the gate calibration's starting point
+    'ak': {'teacher.auto_horizon.candidates': [8, 12, 16], 'teacher.horizon': 12},
+    'akw': {'teacher.auto_horizon.candidates': [4, 8, 12, 16, 24], 'teacher.horizon': 12},
+    'akt05': {'teacher.auto_horizon.tol': 0.05},
+    'ake3': {'teacher.auto_horizon.every': 3},
 }
 for k in (4, 8, 12, 16, 24):
     PARTS[f'k{k}'] = {'teacher.horizon': k}

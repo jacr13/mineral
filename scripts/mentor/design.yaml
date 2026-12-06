@@ -43,6 +43,16 @@ m0new:
 # p3time. Full-length runs, not 5 % of the budget: MENTOR's time profile is not uniform (Stage I up front, 17 % of
 # SNU's steps; the teacher's share grows with the rounds), so a 5 % run would only time Stage I. One reported seed per
 # task, both candidate budgets until Phase 0 picks one (then only the chosen arm is kept in the table).
+# Automatic horizon (Joao, 6 Dec: "explore ways of having this K automatically"). The teacher labels one batch with
+# each candidate K at round 1 and keeps the K whose plans end closest to their targets (RejoinTeacher.choose_horizon).
+# ak = argmin over 8/12/16; akt05 = largest K within 5 % of the best; ake3 = choose again every 3 rounds;
+# akw = candidates 4..24. Control: cheap (its fixed per-task K: Hopper/Ant/HalfCheetah/CartPole 8, Humanoid 16, SNU 12).
+m1auto:
+  seeds: tuning
+  tasks: [hopper, ant, humanoid, snu_humanoid, cheetah, cartpoleswingup]
+  arms: [cheap, cheap-ak, cheap-ak-akt05, cheap-ak-akt05-ake3, cheap-akw-akt05]
+  control: cheap
+
 # Joao (3 Dec): only once Phase 0 has chosen the final method; then its arm alone (edit arms below).
 # Launch: python3 scripts/focus/launch.py m0time --gpu_type nvidia_geforce_rtx_3090   (not packed: its clock is reported)
 # HalfCheetah demos: --attach_input as m0new.
