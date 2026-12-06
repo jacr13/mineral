@@ -311,6 +311,17 @@ p8advtune:
 
 # Hardened discriminators (writer R38 (1), Joao 2026-12-06): tuning seeds, the two humanoids; selection rule fixed in
 # advance: fewest runs below 0.5 over the six tuning runs, ties by the mean.
+# R38 (2) (writer, Joao 2026-12-06): the hardened variant selected on the tuning seeds (spectral normalisation,
+# p8advhard 7 Dec) on the ten reported seeds: clean on four tasks, one demonstration on the humanoids, sigma 2 on four.
+p8adv3:
+  seeds: reported
+  n_seeds: 10
+  tasks: [hopper, ant, humanoid, snu_humanoid]
+  arms: [f_fix_adv_sn__anneal, f_fix_adv_sn_demos1__anneal, f_fix_adv_sn__anneal__n2]
+  skip:
+    hopper: [f_fix_adv_sn_demos1__anneal]
+    ant: [f_fix_adv_sn_demos1__anneal]
+
 p8advhard:
   seeds: tuning
   tasks: [humanoid, snu_humanoid]

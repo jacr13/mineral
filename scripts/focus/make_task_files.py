@@ -263,6 +263,8 @@ F_ARMS['f_fix_adv_replay'] = dict(F_ARMS['f_fix_adv_gp10'], adv_replay_size=1000
 F_ARMS['f_fix_adv_lrlin'] = dict(F_ARMS['f_fix_adv_gp10'], adv_disc_lr_schedule='linear')
 F_ARMS['f_fix_adv_hard'] = dict(F_ARMS['f_fix_adv_gp10'], adv_disc_spectral_norm=True, adv_gp_weight=0.0,
                                 adv_replay_size=100000, adv_disc_lr_schedule='linear')
+# selected on the tuning seeds (p8advhard, 7 Dec: 0 of 6 runs below 0.5, best mean) -> R38 (2), with one demonstration
+F_ARMS['f_fix_adv_sn_demos1'] = dict(F_ARMS['f_fix_adv_sn'], _n_trajs=1)
 # ordering test (p5order): positions-only matching; f_main_ot (all features) is the control
 F_ARMS['f_pos_ot'] = dict(_N, _positions=True)
 F_ARMS['f_pos_dtw'] = dict(_N, _positions=True, imitation_loss_type='softdtw')
