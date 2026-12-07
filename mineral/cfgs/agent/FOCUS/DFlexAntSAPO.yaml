@@ -62,7 +62,7 @@ focus:
   critic_reward_mapping: log_exp # neg | exp | log_exp
   critic_reward_scale: 1.0
   critic_reward_normalize: ${..shac.normalize_ret}
-  # ot | l2 | cosine | softdtw | softdtw_subseq
+  # ot | l2 | cosine | softdtw | softdtw_subseq | chamfer_pooled | adversarial
   # softdtw/softdtw_subseq swap the Sinkhorn coupling for an ordered (soft-DTW)
   # alignment, keeping the ground cost, per-step cost scale, best-of-K softmin,
   # reward transformation and critic identical -- the controlled
@@ -83,3 +83,17 @@ focus:
   loss_orca_normalize_p: false
   loss_orca_normalize_cost: true
   actor_value_return_type: min
+  # imitation_loss_type adversarial (writer R36 (1)): first-order adversarial baseline. A transition discriminator
+  # D(s, s') (states only, the GAIfO baseline's MLP) is trained every epoch by BCE, demonstrations vs the epoch's
+  # agent transitions, plus a gradient penalty; reward -log(1 - D) differentiated through the simulator (focus.py)
+  adv_disc_units: [128, 128]
+  adv_disc_lr: 3e-4
+  adv_disc_updates: 5 # Adam steps of D per epoch, on the epoch's rollout, before it scores the rollout
+  adv_disc_batch: 1024 # expert and agent transitions per D step
+  adv_gp_type: interp # interp: WGAN-GP (|grad| - 1)^2 on expert-agent interpolates (GAIfO / DAC); expert: AMP's |grad|^2 on expert inputs
+  adv_gp_weight: 1.0
+  adv_reward: gail # gail: -log(1 - D) >= 0; airl: the logit (signed)
+  adv_reward_clip: 10.0 # rewards clamped to [-clip, clip]
+  adv_disc_spectral_norm: false # spectral normalisation of D's linear layers (LayerNorm dropped then)
+  adv_replay_size: 0 # > 0: FIFO buffer of past agent transitions, half of D's agent negatives (AMP)
+  adv_disc_lr_schedule: constant # constant | linear (follows the actor's linear schedule)

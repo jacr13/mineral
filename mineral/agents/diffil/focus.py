@@ -10,6 +10,8 @@ from ...common.demos import get_demos
 from ...nets.multi_encoder import MultiEncoder
 from ..diffrl.shac import SHAC
 from ..diffrl.utils import grad_norm, policy_kl
+from ..il.common import adversarial_reward, discriminator_loss
+from ..il.models import TransitionDiscriminator, gradient_penalty
 from .reward import build_focus_loss
 from .best_of_k import (
     BestOfK,
@@ -174,8 +176,89 @@ class FOCUS(SHAC):
             from .chamfer_loss import ChamferImitationLoss
 
             self.loss_fn = ChamferImitationLoss()
+        elif self.imitation_loss_type == "adversarial":
+            # focus-dns has no loss_norm "demos" (focus-wip f4f3da5): the adversarial inputs use obs_rms
+            self.loss_norm_stats = getattr(self, "loss_norm_stats", None)
+            self._init_adversarial()
         else:
-            raise NotImplementedError("Adversarial imitation not yet supported for FOCUS")
+            raise NotImplementedError(self.imitation_loss_type)
+
+    def _init_adversarial(self):
+        """First-order adversarial baseline (writer R36 (1)): the main arm's backbone and training loop, with the transport
+        reward replaced by a transition discriminator D(s, s') (GAIfO / AMP form, states only).
+
+        Every epoch D is trained by binary cross-entropy on the demonstrations' transitions (obs, next_obs: the same
+        n_trajs episodes FOCUS loads; no expert action or reward) against the epoch's agent transitions (detached),
+        plus a gradient penalty, and then frozen; the reward of step t is r_t = -log(1 - D(s_t, s_{t+1})) (adv_reward
+        "gail", clamped at adv_reward_clip), a function of the simulator states, so the actor's return is
+        differentiated through D and the simulator like the transport cost. The critic gets the same rewards, detached
+        (rew_buf). Inputs are normalised as FOCUS's transport inputs (the epoch's obs_rms snapshot, or loss_norm
+        "demos"). As in the GAIfO baseline, D is trained on the rollout before it scores that rollout.
+        """
+        if self.input_type != "state":
+            raise ValueError('imitation_loss_type "adversarial" takes input_type "state" (D already sees (s, s\'))')
+        cfg = self.focus_config
+        obs_dim = self.num_obs
+        if self.network_config.get("encoder", None) is not None:
+            obs_dim = self.encoder.out_dim
+        if self.loss_feature_dims is not None:
+            obs_dim = len(self.loss_feature_dims)
+        units = [int(u) for u in cfg.get("adv_disc_units", [128, 128])]
+        # Hardening (writer R38 (1), 6 Dec), each off by default:
+        # - adv_disc_spectral_norm: spectral normalisation of every linear layer of D (Miyato et al. 2018). LayerNorm is
+        #   dropped then (it is not 1-Lipschitz and would undo the bound); the gradient penalty stays as configured.
+        # - adv_replay_size > 0: replay of past agent transitions for D only (AMP): half of each update's agent
+        #   negatives come from a FIFO buffer of earlier rollouts' transitions (raw states, detached; normalised with the
+        #   current statistics when used). The policy never sees the buffer; its update stays on-policy.
+        # - adv_disc_lr_schedule "linear": D's learning rate follows the actor's linear schedule (same ratio to its start).
+        self.adv_disc_sn = bool(cfg.get("adv_disc_spectral_norm", False))
+        norm_type = None if self.adv_disc_sn else "LayerNorm"
+        # the GAIfO baseline's discriminator (cfgs/agent/GAIfO/DFlex.yaml): MLP 128-128, LayerNorm, SiLU, on [s, s']
+        self.adv_disc = TransitionDiscriminator(
+            {"obs": (obs_dim,)}, use_actions=False,
+            mlp_kwargs={"units": units, "norm_type": norm_type, "act_type": "SiLU"},
+        ).to(self.device)
+        if self.adv_disc_sn:
+            for name, mod in list(self.adv_disc.named_modules()):
+                if isinstance(mod, nn.Linear):
+                    nn.utils.parametrizations.spectral_norm(mod)
+        self.adv_disc.requires_grad_(False)  # trainable only inside _adv_train_discriminator
+        self.adv_disc_lr = float(cfg.get("adv_disc_lr", 3e-4))
+        self.adv_disc_optim = torch.optim.Adam(self.adv_disc.parameters(), lr=self.adv_disc_lr)
+        self.adv_disc_lr_schedule = cfg.get("adv_disc_lr_schedule", "constant")
+        if self.adv_disc_lr_schedule not in ("constant", "linear"):
+            raise ValueError(f"Invalid adv_disc_lr_schedule: {self.adv_disc_lr_schedule}")
+        self.adv_replay_size = int(cfg.get("adv_replay_size", 0))
+        self._adv_buf_prev, self._adv_buf_next = None, None  # {key: [size, D]} raw states, allocated on first use
+        self._adv_buf_ptr = 0
+        self._adv_buf_count = 0
+        self.adv_disc_updates = int(cfg.get("adv_disc_updates", 5))
+        self.adv_disc_batch = int(cfg.get("adv_disc_batch", 1024))
+        # interp: WGAN-GP, (|grad D| - 1)^2 on random interpolates of expert and agent inputs (the penalty of the GAIfO /
+        #   DAC baselines, whose weight they tune: 1 or 10); expert: AMP's zero-centred |grad D|^2 on expert inputs
+        self.adv_gp_type = cfg.get("adv_gp_type", "interp")
+        if self.adv_gp_type not in ("interp", "expert"):
+            raise ValueError(f"Invalid adv_gp_type: {self.adv_gp_type}")
+        self.adv_gp_weight = float(cfg.get("adv_gp_weight", 1.0))
+        self.adv_reward = cfg.get("adv_reward", "gail")  # gail: -log(1 - D) >= 0; airl: logit (signed)
+        if self.adv_reward not in ("gail", "airl"):
+            raise ValueError(f"Invalid adv_reward: {self.adv_reward}")
+        self.adv_reward_clip = float(cfg.get("adv_reward_clip", 10.0))
+        # expert transitions (s_t, s_{t+1}) of the demonstrations: steps up to and including each episode's first done,
+        # finite rows only (observations only)
+        obs, next_obs, done = self.demos["obs"], self.demos["next_obs"], self.demos["done"].bool()
+        N, T = done.shape
+        t = torch.arange(T, device=done.device)[None].expand(N, T)
+        first_done = torch.where(done.any(1), done.float().argmax(1), torch.full((N,), T - 1, device=done.device))
+        valid = t <= first_done[:, None]
+        for v in list(obs.values()) + list(next_obs.values()):
+            valid &= torch.isfinite(v.reshape(N, T, -1)).all(-1)
+        n_idx, t_idx = valid.nonzero(as_tuple=True)
+        self._adv_exp_obs = {k: v[n_idx, t_idx] for k, v in obs.items()}
+        self._adv_exp_next = {k: v[n_idx, t_idx] for k, v in next_obs.items()}
+        print(f"FOCUS adversarial: {n_idx.numel()} expert transitions from {N} demonstrations; D {units}, "
+              f"gp {self.adv_gp_type} x {self.adv_gp_weight:g}, {self.adv_disc_updates} updates / epoch, "
+              f"spectral norm {self.adv_disc_sn}, replay {self.adv_replay_size}, D lr {self.adv_disc_lr_schedule}")
 
     def update_actor(self):
         results = collections.defaultdict(list)
@@ -242,7 +325,7 @@ class FOCUS(SHAC):
                 "diag_actor_grad_nonfinite",
                 "diag_actor_loss_nonfinite",
             )
-            for key in stat_keys:
+            for key in stat_keys + tuple(k for k in info if k.startswith("adv_")):
                 if key in info:
                     val = info[key]
                     if torch.is_tensor(val):
@@ -320,9 +403,12 @@ class FOCUS(SHAC):
 
         obs = self.env.initialize_trajectory()
         obs = self._convert_obs(obs)
+        raw_obs = obs  # before obs_rms (loss_norm "demos")
 
         obs_window = {k: [] for k in obs.keys()}
         time_window = []  # (time-anchored OT) the demo frame of each window state: its episode step
+        adversarial = self.imitation_loss_type == "adversarial"
+        prev_window = {k: [] for k in obs.keys()}  # s_t of each transition (adversarial reward)
         if self.input_type == "state_state":
             obs_window = {k: [v] for k, v in obs.items()}
 
@@ -341,6 +427,10 @@ class FOCUS(SHAC):
             with torch.no_grad():
                 for k, v in obs.items():
                     self.obs_buf[k][i] = v.clone()
+            if adversarial:  # the state the action is applied in (after a reset, the reset state)
+                prev_obs = obs if self.loss_norm_stats is None else self._demo_normalize(raw_obs)
+                for k, v in prev_obs.items():
+                    prev_window[k].append(v)
 
             z = self.actor_encoder(obs)
             actions, mu, sigma, distr = self.get_actions(obs, z=z, sample=True, dist=True)
@@ -369,6 +459,8 @@ class FOCUS(SHAC):
             if self.loss_time_anchored and self.loss_time_source == "obs_phase":  # raw, before the normaliser
                 phase_raw = real_obs["obs"][:, -1].detach().clone()
             episode_end = info.get("episode_end", None) if self.bootstrap_episode_end else None
+            raw_real_obs = real_obs  # before obs_rms, for loss_norm "demos" (keeps the simulator's gradient)
+            raw_obs = obs
 
             with torch.no_grad():
                 raw_rew = rew.clone()
@@ -463,40 +555,48 @@ class FOCUS(SHAC):
             self.avg_next_values[i] = avg_next_values[i + 1].detach()
 
         obs_window = {k: torch.stack(v, dim=1) for k, v in obs_window.items()}
-        with torch.no_grad():
-            if self.obs_rms is not None:
-                obs_exp = {k: obs_rms[k].normalize(v) for k, v in self.demos["obs"].items()}
-            else:
-                obs_exp = self.demos["obs"]
-
-        obs_z = self._encode_window(obs_window)
-        exp_z = self._encode_window(obs_exp).detach()
-        if self.loss_feature_dims is not None:  # match on these feature dimensions only (actor and critic see all)
-            obs_z = obs_z[..., self.loss_feature_dims]
-            exp_z = exp_z[..., self.loss_feature_dims]
-        if self.loss_feature_scales is not None:
-            sc = torch.tensor(self.loss_feature_scales, device=obs_z.device, dtype=obs_z.dtype)
-            obs_z = obs_z * sc
-            exp_z = exp_z * sc
-
-        self.timer.start("train/compute_actor_loss/loss_fn")
-        if self.loss_time_anchored:
-            loss, info = self.loss_fn(obs_z, exp_z, sim_is_window=True, sim_times=torch.stack(time_window, dim=1))
+        if adversarial:
+            prev_window = {k: torch.stack(v, dim=1) for k, v in prev_window.items()}
+            per_step_rewards, info = self._adversarial_rewards(
+                prev_window, obs_window, obs_rms if self.obs_rms is not None else None
+            )
+            per_step_costs, exp_z = None, info.pop("_exp_features")
         else:
-            loss, info = self.loss_fn(obs_z, exp_z, sim_is_window=True)
-        self.timer.end("train/compute_actor_loss/loss_fn")
+            with torch.no_grad():
+                if self.obs_rms is not None:
+                    obs_exp = {k: obs_rms[k].normalize(v) for k, v in self.demos["obs"].items()}
+                else:
+                    obs_exp = self.demos["obs"]
 
-        if "per_step_costs" not in info:
-            raise ValueError("BestOfK info missing per_step_costs for FOCUS")
-        self._maybe_save_plan_heatmaps(info)
-        per_step_costs = info.pop("per_step_costs")  # [B,T]
-        per_step_rewards = self._build_pseudo_rewards(per_step_costs)
+            obs_z = self._encode_window(obs_window)
+            exp_z = self._encode_window(obs_exp).detach()
+            if self.loss_feature_dims is not None:  # match on these feature dimensions only (actor and critic see all)
+                obs_z = obs_z[..., self.loss_feature_dims]
+                exp_z = exp_z[..., self.loss_feature_dims]
+            if self.loss_feature_scales is not None:
+                sc = torch.tensor(self.loss_feature_scales, device=obs_z.device, dtype=obs_z.dtype)
+                obs_z = obs_z * sc
+                exp_z = exp_z * sc
+
+            self.timer.start("train/compute_actor_loss/loss_fn")
+            if self.loss_time_anchored:
+                loss, info = self.loss_fn(obs_z, exp_z, sim_is_window=True, sim_times=torch.stack(time_window, dim=1))
+            else:
+                loss, info = self.loss_fn(obs_z, exp_z, sim_is_window=True)
+            self.timer.end("train/compute_actor_loss/loss_fn")
+
+            if "per_step_costs" not in info:
+                raise ValueError("BestOfK info missing per_step_costs for FOCUS")
+            self._maybe_save_plan_heatmaps(info)
+            per_step_costs = info.pop("per_step_costs")  # [B,T]
+            per_step_rewards = self._build_pseudo_rewards(per_step_costs)
         with torch.no_grad():  # diagnostics of non-finite epochs (logging only, nothing below changes training)
             obs_ok = torch.stack([torch.isfinite(v).reshape(v.shape[0], v.shape[1], -1).all(-1)
                                   for v in obs_window.values()]).all(0)  # [B,T]
             obs_big = torch.stack([(v.abs() > 1e6).reshape(v.shape[0], v.shape[1], -1).any(-1)
                                    for v in obs_window.values()]).any(0)
-            cost_bad = ~torch.isfinite(per_step_costs)
+            # adversarial: the reward stands for the cost (non-finite reward = non-finite D output)
+            cost_bad = ~torch.isfinite(per_step_costs if per_step_costs is not None else per_step_rewards)
             info["diag_envs_nonfinite_obs"] = (~obs_ok).any(1).float().sum()
             info["diag_envs_exploding_obs"] = (obs_big & obs_ok).any(1).float().sum()
             info["diag_envs_nonfinite_cost"] = cost_bad.any(1).float().sum()
@@ -506,11 +606,12 @@ class FOCUS(SHAC):
             info["diag_demo_feat_nonfinite"] = (~torch.isfinite(exp_z)).float().sum()
         info["pseudo_reward_mean"] = per_step_rewards.detach().mean()
         info["pseudo_reward_std"] = per_step_rewards.detach().std(unbiased=False)
-        info["imitation_loss"] = loss.detach()
-        info["per_step_cost_mean"] = per_step_costs.detach().mean()
-        info["per_step_cost_std"] = per_step_costs.detach().std(unbiased=False)
-        # share of steps where exp(-c) has underflowed to nothing (no learning signal from an exp-type map)
-        info["reward_dead_frac"] = (per_step_costs.detach() > 13.8).float().mean()
+        if per_step_costs is not None:
+            info["imitation_loss"] = loss.detach()
+            info["per_step_cost_mean"] = per_step_costs.detach().mean()
+            info["per_step_cost_std"] = per_step_costs.detach().std(unbiased=False)
+            # share of steps where exp(-c) has underflowed to nothing (no learning signal from an exp-type map)
+            info["reward_dead_frac"] = (per_step_costs.detach() > 13.8).float().mean()
 
         step_rewards = per_step_rewards.transpose(0, 1)  # [T,B]
         # step_cost = per_step_costs.transpose(0, 1)  # [T,B]
@@ -745,13 +846,167 @@ class FOCUS(SHAC):
             minus_cost = bool(self.critic_reward_minus_cost)
         if minus_cost:
             rewards = rewards - per_step_costs
+        return self._shape_rewards(rewards)
 
+    def _shape_rewards(self, rewards: torch.Tensor) -> torch.Tensor:
+        """The post-processing every per-step reward gets (transport or adversarial): optional per-env normalisation,
+        the backbone's reward shaper, critic_reward_scale."""
         if self.critic_reward_normalize:
             mean = rewards.mean(dim=1, keepdim=True)
             std = rewards.std(dim=1, keepdim=True, unbiased=False)
             rewards = (rewards - mean) / (std + 1e-6)
         rewards = self.reward_shaper(rewards) * self.critic_reward_scale
         return rewards
+
+    def _adv_normalize(self, obs, obs_rms):
+        """Normalise {key: (..., D)} like FOCUS's transport inputs: loss_norm "demos" or the epoch's obs_rms snapshot."""
+        if self.loss_norm_stats is not None:
+            return self._demo_normalize(obs)
+        if obs_rms is not None:
+            return {k: obs_rms[k].normalize(v) for k, v in obs.items()}
+        return obs
+
+    def _adv_features(self, obs):
+        """Features (B, T, Z) of a window {key: (B, T, ...)}: the encoder and loss_feature_dims of the transport cost."""
+        z = self._encode_window(obs)
+        return z if self.loss_feature_dims is None else z[..., self.loss_feature_dims]
+
+    def _adversarial_rewards(self, prev_window, obs_window, obs_rms):
+        """Per-step rewards [B, T] r_t = clamp(-log(1 - D(s_t, s_{t+1}))) of the rollout, differentiable through the
+        states (D frozen), after one round of discriminator training on this rollout (see _init_adversarial)."""
+        z_prev = self._adv_features(prev_window)  # window entries are already normalised (rollout)
+        z_next = self._adv_features(obs_window)
+        if self.loss_use_detached_prev_obs:
+            z_prev = z_prev.detach()
+        x_agent = torch.cat([z_prev, z_next], dim=-1)  # [B, T, 2Z]
+        with torch.no_grad():
+            e_prev = self._adv_normalize(self._adv_exp_obs, obs_rms)
+            e_next = self._adv_normalize(self._adv_exp_next, obs_rms)
+            x_exp = torch.cat([self._adv_features({k: v[:, None] for k, v in e_prev.items()})[:, 0],
+                               self._adv_features({k: v[:, None] for k, v in e_next.items()})[:, 0]], dim=-1)
+
+        self.timer.start("train/compute_actor_loss/disc_update")
+        x_replay = self._adv_replay_sample(obs_rms) if self.adv_replay_size > 0 else None
+        info = self._adv_train_discriminator(x_exp, x_agent.detach().reshape(-1, x_agent.shape[-1]), x_replay)
+        if self.adv_replay_size > 0:  # after the update: the buffer holds earlier rollouts only
+            self._adv_replay_add(prev_window, obs_window, obs_rms)
+            info["adv_replay_count"] = torch.tensor(float(self._adv_buf_count))
+        self.timer.end("train/compute_actor_loss/disc_update")
+
+        logits = self.adv_disc.logits_from_features(x_agent)  # [B, T]; D's parameters are frozen here
+        raw = adversarial_reward(logits, self.adv_reward)
+        rewards = raw.clamp(-self.adv_reward_clip, self.adv_reward_clip)
+        with torch.no_grad():
+            info["adv_logit_agent_mean"] = logits.mean()
+            info["adv_D_agent_mean"] = torch.sigmoid(logits).mean()
+            info["adv_reward_raw_mean"] = raw.mean()
+            info["adv_reward_raw_max"] = raw.max()
+            info["adv_reward_clip_frac"] = (raw.abs() >= self.adv_reward_clip).float().mean()
+            # d r / d logit = sigmoid(logit) for "gail": below 1e-3 the step passes almost no gradient
+            info["adv_reward_dead_frac"] = (torch.sigmoid(logits) < 1e-3).float().mean()
+            info["adv_logit_expert_mean"] = self.adv_disc.logits_from_features(x_exp).mean()
+        info["_exp_features"] = x_exp
+        return self._shape_rewards(rewards), info
+
+    def _adv_raw(self, window, obs_rms):
+        """{key: (B, T, D)} normalised window -> {key: (B*T, D)} states in the space the buffer keeps: raw states when
+        the normalisation is the running obs_rms (it changes), the normalised ones when it is fixed (loss_norm demos)."""
+        out = {}
+        for k, v in window.items():
+            v = v.detach()
+            if self.loss_norm_stats is None and obs_rms is not None:
+                v = obs_rms[k].unnormalize(v)
+            out[k] = v.reshape(-1, v.shape[-1])
+        return out
+
+    @torch.no_grad()
+    def _adv_replay_add(self, prev_window, obs_window, obs_rms):
+        prev, nxt = self._adv_raw(prev_window, obs_rms), self._adv_raw(obs_window, obs_rms)
+        keep = torch.ones(next(iter(prev.values())).shape[0], dtype=torch.bool, device=self.device)
+        for v in list(prev.values()) + list(nxt.values()):
+            keep &= torch.isfinite(v).all(-1)
+        if self._adv_buf_prev is None:
+            size = self.adv_replay_size
+            self._adv_buf_prev = {k: torch.zeros(size, v.shape[-1], device=self.device) for k, v in prev.items()}
+            self._adv_buf_next = {k: torch.zeros(size, v.shape[-1], device=self.device) for k, v in nxt.items()}
+        n = int(keep.sum())
+        if n == 0:
+            return
+        n_put = min(n, self.adv_replay_size)
+        idx = (self._adv_buf_ptr + torch.arange(n_put, device=self.device)) % self.adv_replay_size
+        for buf, src in ((self._adv_buf_prev, prev), (self._adv_buf_next, nxt)):
+            for k in buf:
+                buf[k][idx] = src[k][keep][-n_put:].float()
+        self._adv_buf_ptr = int((self._adv_buf_ptr + n_put) % self.adv_replay_size)
+        self._adv_buf_count = int(min(self._adv_buf_count + n_put, self.adv_replay_size))
+
+    @torch.no_grad()
+    def _adv_replay_sample(self, obs_rms):
+        """D inputs [n, 2Z] of past agent transitions (normalised with the current statistics), or None if too few."""
+        if self._adv_buf_prev is None or self._adv_buf_count < self.adv_disc_batch:
+            return None
+        n = self.adv_disc_updates * self.adv_disc_batch // 2
+        idx = torch.randint(0, self._adv_buf_count, (n,), device=self.device)
+        prev = {k: v[idx] for k, v in self._adv_buf_prev.items()}
+        nxt = {k: v[idx] for k, v in self._adv_buf_next.items()}
+        if self.loss_norm_stats is None and obs_rms is not None:
+            prev, nxt = self._adv_normalize(prev, obs_rms), self._adv_normalize(nxt, obs_rms)
+        return torch.cat([self._adv_features({k: v[:, None] for k, v in prev.items()})[:, 0],
+                          self._adv_features({k: v[:, None] for k, v in nxt.items()})[:, 0]], dim=-1)
+
+    @torch.enable_grad()
+    def _adv_train_discriminator(self, x_exp, x_agent, x_replay=None):
+        """adv_disc_updates Adam steps of BCE (expert 1, agent 0) + adv_gp_weight x gradient penalty, on minibatches
+        of adv_disc_batch expert and agent transitions (inputs detached); with x_replay (past agent transitions), half
+        of each minibatch's agent negatives come from it. Returns the mean metrics (adv_disc_*)."""
+        x_agent = x_agent[torch.isfinite(x_agent).all(-1)]
+        x_exp = x_exp[torch.isfinite(x_exp).all(-1)]
+        if x_agent.shape[0] == 0 or x_exp.shape[0] == 0 or self.adv_disc_updates <= 0:
+            return {}
+        if x_replay is not None:
+            x_replay = x_replay[torch.isfinite(x_replay).all(-1)]
+            if x_replay.shape[0] == 0:
+                x_replay = None
+        if self.adv_disc_lr_schedule == "linear":  # the actor's current lr relative to its start
+            ratio = self.actor_optim.param_groups[0]["lr"] / self.actor_lr
+            for g in self.adv_disc_optim.param_groups:
+                g["lr"] = self.adv_disc_lr * ratio
+        disc = self.adv_disc
+        disc.requires_grad_(True)
+        logs = []
+        for _ in range(self.adv_disc_updates):
+            if x_replay is None:
+                xa = x_agent[torch.randint(0, x_agent.shape[0], (self.adv_disc_batch,), device=x_agent.device)]
+            else:
+                half = self.adv_disc_batch // 2
+                xa = torch.cat([
+                    x_agent[torch.randint(0, x_agent.shape[0], (self.adv_disc_batch - half,), device=x_agent.device)],
+                    x_replay[torch.randint(0, x_replay.shape[0], (half,), device=x_replay.device)]])
+            xe = x_exp[torch.randint(0, x_exp.shape[0], (self.adv_disc_batch,), device=x_exp.device)]
+            loss, m = discriminator_loss(disc.logits_from_features(xe), disc.logits_from_features(xa))
+            if self.adv_gp_weight > 0:
+                if self.adv_gp_type == "interp":
+                    gp = gradient_penalty(disc, xe, xa)
+                else:  # AMP: zero-centred penalty on expert inputs
+                    x = xe.detach().requires_grad_(True)
+                    (g,) = torch.autograd.grad(disc.logits_from_features(x).sum(), x, create_graph=True)
+                    gp = g.pow(2).sum(-1).mean()
+                loss = loss + self.adv_gp_weight * gp
+                m["grad_penalty"] = gp.detach()
+            self.adv_disc_optim.zero_grad()
+            loss.backward()
+            self.adv_disc_optim.step()
+            m["loss"] = loss.detach()
+            logs.append(m)
+        disc.requires_grad_(False)
+        return {f"adv_disc_{k}": torch.stack([m[k] for m in logs]).mean() for k in logs[0]}
+
+    def save(self, f):
+        super().save(f)
+        if self.imitation_loss_type == "adversarial":  # the discriminator too (final.pth; resume.pth has it anyway)
+            ckpt = torch.load(f, map_location="cpu", weights_only=False)
+            ckpt["adv_disc"] = self.adv_disc.state_dict()
+            torch.save(ckpt, f)
 
     def _compute_returns_from_rewards(
         self,
