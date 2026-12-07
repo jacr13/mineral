@@ -48,6 +48,7 @@ shac:
   lr_schedule: linear  # linear | constant
   target_critic_alpha: 0.2
   no_target_critic: False
+  critic_spectral_norm: False  # spectral normalisation of the critic's linear layers (R38 follow-up, 7 Dec)
   max_grad_norm: 1.0
   truncate_grads: True
 

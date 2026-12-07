@@ -125,6 +125,10 @@ class SHAC(Agent):
         CriticCls = getattr(models, self.network_config.critic)
         self.actor = ActorCls(obs_dim, self.action_dim, **self.network_config.get("actor_kwargs", {}))
         self.critic = CriticCls(obs_dim, self.action_dim, **self.network_config.get("critic_kwargs", {}))
+        if self.shac_config.get('critic_spectral_norm', False):  # before the optimizer and the target copy
+            for mod in list(self.critic.modules()):
+                if isinstance(mod, nn.Linear):
+                    nn.utils.parametrizations.spectral_norm(mod)
         self.actor.to(self.device)
         self.critic.to(self.device)
         print('Actor:', self.actor)

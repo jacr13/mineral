@@ -57,6 +57,7 @@ shac:
   truncate_grads: True
 
   no_target_critic: True
+  critic_spectral_norm: False  # spectral normalisation of the critic's linear layers (R38 follow-up, 7 Dec)
   actor_loss_avgcritics: True
 
 # Rerun evaluation protocol (Agent.protocol_*): final score and periodic evaluations on a dedicated env

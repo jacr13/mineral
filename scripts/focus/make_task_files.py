@@ -186,6 +186,9 @@ F_ARMS['f_ab_score_function_lr2e-4'] = dict(_N, actor_grad_estimator='score_func
 # actor bootstrap fixed (writer request R19, 2026-11-25): FOCUS-OT with the value after the last action, zero after a
 # fall; every other FOCUS arm ran with actor_bootstrap 'as_run'. Paired check against f_main_ot on the six tasks.
 F_ARMS['f_fix_ot'] = dict(_N, actor_bootstrap='next_state')
+# the main arm with a spectrally normalised critic (Joao 2026-12-07, after the hardened adversarial baseline: does the
+# same regularisation help FOCUS?); quick test, 5 seeds
+F_ARMS['f_fix_ab_critsn'] = dict(F_ARMS['f_fix_ot'], _shac=dict(critic_spectral_norm=True))
 # DTW / no alignment with the fixed bootstrap (Joao, 2026-11-28: main FOCUS arm = fixed bootstrap + annealed
 # schedule, so the alignment comparison is rerun with it as f_fix_dtw__anneal / f_fix_noalign__anneal)
 F_ARMS['f_fix_dtw'] = dict(_N, imitation_loss_type='softdtw', actor_bootstrap='next_state')
