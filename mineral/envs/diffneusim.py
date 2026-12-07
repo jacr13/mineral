@@ -28,6 +28,31 @@ import numpy as np
 import torch
 from omegaconf import OmegaConf
 
+
+def _apptainer_build_dirs():
+    """Under Apptainer --containall (Baobab jobs) /tmp is a 64 MB tmpfs: nvcc crashes (segfault) building the engine's
+    CUDA extension there. Send the build's temporary files to the run's source folder (/workspace, on the cluster's
+    disk, not archived) and the compiled extensions to the job's per-image cache (/cache/warp, published to the shared
+    cache at the end of the job, so later runs skip the build). Leaves explicit settings and other hosts alone."""
+    if not os.path.exists("/.singularity.d"):
+        return
+    import tempfile
+
+    if "TMPDIR" not in os.environ and os.access("/workspace", os.W_OK):
+        os.makedirs("/workspace/.tmp", exist_ok=True)
+        os.environ["TMPDIR"] = "/workspace/.tmp"
+        tempfile.tempdir = None  # re-read TMPDIR
+    if "TORCH_EXTENSIONS_DIR" not in os.environ:
+        for d in ("/cache/warp/torch_extensions_dns", "/workspace/.torch_extensions"):
+            parent = os.path.dirname(d)
+            if os.path.isdir(parent) and os.access(parent, os.W_OK):
+                os.makedirs(d, exist_ok=True)
+                os.environ["TORCH_EXTENSIONS_DIR"] = d
+                break
+
+
+_apptainer_build_dirs()
+
 _STATE = {"settings": None}
 
 
