@@ -1,0 +1,98 @@
+"""Task files of the writer's R39 (Joao 2026-12-07): phase-free arms on periodic clips, the spectral-norm discriminator,
+and time-indexed / time-anchored references. Baobab (shared inputs), 3 seeds (10 / 20 / 30), 20M steps, 256 worlds.
+
+    python scripts/focus/make_r39_tasks.py      # writes tasks/focus/dns/r39/<clip>_<arm>_s<seed>.yaml
+
+Clips (frame ranges fixed before any run, by the horizontal root speed smoothed over 0.5 s: the longest stretch above
+0.3 m/s; the cut files keep the source clip's metadata and list the range in `source`):
+  kit8      KIT_8_WalkingStraightForwards09_poses.npz, whole clip (633 frames, 49 % below 0.3 m/s)
+  kit8walk  KIT_8_walk203_526.npz: kit8 frames 203-526 (3.2 s, 0.80 m/s, gait period ~1.4 s)
+  kit9run   KIT_9_run130_335.npz: kit9 frames 130-335 (2.05 s, 1.22 m/s, period ~0.7 s); the whole kit9 clip is 57 %
+            standing, so it is not used whole
+Arms (the env's terminations: falls (root height, upright, divergence, non-finite) and the clip's end; the release's
+reference-deviation termination is off):
+  R39 (1), phase-free: no time observation, no time anchor (loss_time_sigma null), episodes from the clip's first
+  frame (reset start, also in evaluation); demos without the time column.
+    fpaper     the paper's FOCUS loss: best-of-8 random crops, cosine, log_exp, dims 0-74
+    fl2qv      L2 + exp on q[2:] and the root linear velocity (dims 0-37, 41-43): kit8_t48_l2qv_exp_rsi without the
+               time prior, the clock and random starts
+  R39 (2) advsn  the spectral-norm discriminator (focus-adv f_fix_adv_sn: no LayerNorm, no gradient penalty, 5 updates,
+               lr 3e-4) on (s, s') of the fl2qv features, phase-free as above; on kit8 (whole), kit8walk, kit9run
+  R39 (3) references on kit8walk, with the time observation and random starts as the R33 arms:
+    index      time-indexed tracking (loss_time_sigma 0), L2 + exp on the fl2qv features      <- kit8_bl_index_rsi
+    ft48       the time-anchored FOCUS arm (sigma 48)                                          <- kit8_t48_l2qv_exp_rsi
+"""
+
+import copy
+import pathlib
+
+import yaml
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+SRC = ROOT / "tasks/focus/dns"
+OUT = SRC / "r39"
+SEEDS = [10, 20, 30]
+CLIPS = {  # tag: (clip file in inputs/diffneusim_clips, demos without time column, demos with time column)
+    "kit8": ("KIT_8_WalkingStraightForwards09_poses.npz", "DiffNeuSim_kit8_demos1.pt", None),
+    "kit8walk": ("KIT_8_walk203_526.npz", "DiffNeuSim_kit8walk_demos1.pt", "DiffNeuSim_kit8walkt_demos1.pt"),
+    "kit9run": ("KIT_9_run130_335.npz", "DiffNeuSim_kit9run_demos1.pt", None),
+}
+QV = list(range(0, 38)) + [41, 42, 43]
+ADV_SN = dict(imitation_loss_type="adversarial", adv_disc_units=[128, 128], adv_disc_lr=3e-4, adv_disc_updates=5,
+              adv_disc_batch=1024, adv_gp_type="interp", adv_gp_weight=0.0, adv_reward="gail", adv_reward_clip=10.0,
+              adv_disc_spectral_norm=True, adv_replay_size=0, adv_disc_lr_schedule="constant")
+
+
+def base():
+    return yaml.safe_load(open(SRC / "kit8_bl_focuspaper_rsi_s10.yaml"))
+
+
+def make(clip, arm, seed):
+    clip_file, demos, demos_t = CLIPS[clip]
+    t = base()
+    env = t["task"]["env"]
+    env["refs"] = f"diffneusim_clips/{clip_file}"
+    env["env_name"] = clip
+    if clip == "kit9run":  # the release's one-clip settings of the source clip (kit8 clips: the default, kit8)
+        env["task_file"] = "mineral/cfgs/diffneusim/oneclip_kit9.toml"
+    f = t["agent"]["focus"]
+    if arm in ("fpaper", "fl2qv", "advsn"):  # phase-free
+        env.update(time_obs=False, reset="start", eval_reset="start")
+        f["demos"] = {"path": f"experts/demos/{demos}", "n_trajs": 1}
+        f["loss_time_sigma"] = None
+    else:  # references: the R33 protocol (time observation, random starts, evaluation from the first frame)
+        env.update(time_obs=True, reset="rsi", eval_reset="start")
+        f["demos"] = {"path": f"experts/demos/{demos_t}", "n_trajs": 1}
+    if arm in ("fl2qv", "advsn", "index", "ft48"):
+        f.update(loss_ot_cost_type="l2", critic_reward_mapping="exp", loss_feature_dims=QV,
+                 loss_feature_scales=[1.0] * len(QV))
+    if arm == "advsn":
+        f.update(ADV_SN)
+    if arm == "index":
+        f["loss_time_sigma"] = 0
+    if arm == "ft48":
+        f["loss_time_sigma"] = 48
+    name = f"{clip}_{arm}_s{seed}"
+    t["logdir"] = f"workdir/focus-dns-r39-{name}/$(date +%Y%m%d-%H%M%S.%2N)"
+    t["seed"] = seed
+    t["sweep"] = {"seed": [seed]}
+    return name, t
+
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    plan = [(c, a) for c in ("kit8walk", "kit9run") for a in ("fpaper", "fl2qv")]
+    plan += [(c, "advsn") for c in ("kit8", "kit8walk", "kit9run")]
+    plan += [("kit8walk", a) for a in ("index", "ft48")]
+    n = 0
+    for clip, arm in plan:
+        for s in SEEDS:
+            name, t = make(clip, arm, s)
+            head = f"# R39 (writer, Joao 2026-12-07): {clip} / {arm}, seed {s}. Generated by scripts/focus/make_r39_tasks.py.\n"
+            (OUT / f"{name}.yaml").write_text(head + yaml.safe_dump(t, sort_keys=False, width=120))
+            n += 1
+    print(f"{n} task files in {OUT}")
+
+
+if __name__ == "__main__":
+    main()
