@@ -81,6 +81,10 @@ PARTS = {
     'akw': {'teacher.auto_horizon.candidates': [4, 8, 12, 16, 24], 'teacher.horizon': 12},
     'akt05': {'teacher.auto_horizon.tol': 0.05},
     'ake3': {'teacher.auto_horizon.every': 3},
+    # per-state horizon (Joao, 7 Dec): K16, then 12, then 8 for the states whose plan does not get back within tau
+    'ps': {'teacher.per_state.candidates': [8, 12, 16], 'teacher.horizon': 16},
+    'pst05': {'teacher.per_state.tau': 0.5},
+    'pst2': {'teacher.per_state.tau': 2.0},
 }
 for k in (4, 8, 12, 16, 24):
     PARTS[f'k{k}'] = {'teacher.horizon': k}

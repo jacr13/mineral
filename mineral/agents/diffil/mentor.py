@@ -583,6 +583,13 @@ class RejoinTeacher:
         self.early_stats = []  # (share of states stopped early, mean horizon) per labelled batch (reset by the agent)
         self._sims = {batch: self.sim_one} if self.screen else {}
         self._bucket = max(1, batch // 10)
+        # per-state horizon (teacher.per_state.candidates, longest first): see label_per_state
+        ps = cfg.get('per_state', {}) or {}
+        self.ps_ks = sorted({int(k) for k in (ps.get('candidates', []) or [])}, reverse=True)
+        self.ps_tau = float(ps.get('tau', 1.0))
+        if self.ps_ks:
+            if not self.screen or self.early != 'off':
+                raise ValueError('teacher.per_state needs teacher.screen and no early_stop')
 
     def make_sim(self, spec, n, device, counter):
         return OneStep(spec, n, device, counter)
@@ -722,6 +729,57 @@ class RejoinTeacher:
 
     def label(self, x):
         """Labels (batch, act_dim) and their rejoin costs (batch,) for learner states x."""
+        if self.ps_ks:
+            return self.label_per_state(x)
+        return self._label_fixed(x)
+
+    def label_per_state(self, x):
+        """Per-state horizon (Joao: cut K when the plan cannot get back). Plan every state with the longest candidate
+        K; states whose plan ends more than per_state_tau demo steps from its target are planned again with the next
+        shorter K, and so on; the shortest K keeps whatever it gets. Each pass runs on the remaining states only
+        (padded to a multiple of batch / 10, padding simulated and counted). Logged as early_stop_share (share of
+        states below the longest K) and early_stop_horizon_mean."""
+        x = x.detach()
+        n = x.shape[0]
+        K0, sims0 = self.K, (self.sim_all, self.sim_one)
+        out_u, out_c = None, torch.zeros(n, device=self.device)
+        k_used = torch.full((n,), float(self.ps_ks[0]), device=self.device)
+        todo = torch.arange(n, device=self.device)
+        try:
+            for i, K in enumerate(self.ps_ks):
+                self.set_horizon(K)
+                r = len(todo)
+                self.sim_one, size = self._sim(r)
+                self.sim_all, _ = self._sim(size * self.m)
+                xs = x[todo]
+                xp = torch.cat([xs, xs[:1].expand(size - r, -1)]) if size > r else xs
+                u, c = self._label_fixed(xp)
+                _, plan, traj, jj = self.last_choice
+                if out_u is None:
+                    out_u = torch.zeros(n, u.shape[-1], device=self.device)
+                if i < len(self.ps_ks) - 1:
+                    with torch.no_grad():
+                        y = xp
+                        for k in range(plan.shape[1]):
+                            y = self.sim_one(y, plan[:, k], grad=False)
+                        d = ((y[:r, None] - self.targets(traj[:r], jj[:r], xs)) * self.w).norm(dim=-1).min(-1).values
+                    ok = d / self.demo_step <= self.ps_tau
+                else:
+                    ok = torch.ones(r, dtype=torch.bool, device=self.device)
+                done = todo[ok]
+                out_u[done], out_c[done], k_used[done] = u[:r][ok], c[:r][ok], float(K)
+                todo = todo[~ok]
+                if len(todo) == 0:
+                    break
+        finally:
+            self.sim_all, self.sim_one = sims0
+            self.set_horizon(K0)
+        self.last_choice = None  # plan_labels / gate.advantage / auto_horizon are refused with per_state
+        self.early_stats.append((float((k_used < self.ps_ks[0]).float().mean()), float(k_used.mean())))
+        return out_u, out_c
+
+    def _label_fixed(self, x):
+        """Labels and rejoin costs with the current horizon K."""
         x = x.detach()
         n, m = x.shape[0], self.m
         top, j = self.windows(x)
@@ -1797,6 +1855,10 @@ class MENTOR(Agent):
         ah = cfg.teacher.get('auto_horizon', {}) or {}
         ah_cands = [int(k) for k in (ah.get('candidates', []) or [])]
         ah_every, ah_tol = int(ah.get('every', 0)), float(ah.get('tol', 0.0))
+        if getattr(self.teacher, 'ps_ks', None) and (
+            ah_cands or float(cfg.gate.get('advantage', 0.0)) > 0 or int(cfg.teacher.get('plan_labels', 1)) > 1
+        ):
+            raise ValueError('teacher.per_state keeps no single plan: no auto_horizon, gate.advantage or plan_labels')
         if ah_cands and (str(cfg.teacher.get('early_stop', 'off')) != 'off' or not hasattr(self.teacher, 'choose_horizon')):
             raise ValueError('teacher.auto_horizon needs the rejoin teacher without early_stop')
         if int(cfg.get('bootstrap', {}).get('teacher_steps', 0)) > 0 and self.round == 0:

@@ -53,6 +53,13 @@ m1auto:
   arms: [cheap, cheap-ak, cheap-ak-akt05, cheap-ak-akt05-ake3, cheap-akw-akt05]
   control: cheap
 
+# Per-state horizon (Joao, 7 Dec: "cut K when we cannot get back"): plan with K16; states whose plan ends more than
+# tau demo steps from its target are planned again with K12, then K8. ps = tau 1, pst05 = tau 0.5. Controls: m1auto cheap.
+m1ps:
+  seeds: tuning
+  tasks: [hopper, ant, humanoid, snu_humanoid, cheetah, cartpoleswingup]
+  arms: [cheap-ps, cheap-ps-pst05]
+
 # Joao (3 Dec): only once Phase 0 has chosen the final method; then its arm alone (edit arms below).
 # Launch: python3 scripts/focus/launch.py m0time --gpu_type nvidia_geforce_rtx_3090   (not packed: its clock is reported)
 # HalfCheetah demos: --attach_input as m0new.
