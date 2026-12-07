@@ -24,6 +24,13 @@ import sys
 import numpy as np
 from omegaconf import OmegaConf
 
+# Under Apptainer (Baobab jobs) the release's trainer, a subprocess, must not build its CUDA extension in the 64 MB /tmp:
+# the adapter's setup (TMPDIR, TORCH_EXTENSIONS_DIR) is exported to the environment the subprocess inherits.
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+from mineral.envs.diffneusim import _apptainer_build_dirs  # noqa: E402
+
+_apptainer_build_dirs()
+
 
 def _args():
     return OmegaConf.from_dotlist([x.lstrip("+") for x in sys.argv[1:]])

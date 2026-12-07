@@ -1,0 +1,6 @@
+# The DiffNeuSim release's one-clip expert on the R39 cut clip KIT_9_run130_335.npz (its own trainer and config, unchanged; the
+# source clip's one-clip settings), then its own scorer: the normaliser of R39's runs on this cut.
+# Entry: scripts/focus/dns_expert.py (spawner --entry). Clip from the cluster's shared inputs.
+mode: train
+toml: mineral/cfgs/diffneusim/oneclip_kit9.toml
+refs: diffneusim_clips/KIT_9_run130_335.npz
