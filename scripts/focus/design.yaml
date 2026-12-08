@@ -316,6 +316,14 @@ p8advtune:
 # Writer R40 (1) (Joao 2026-12-08, frame "one recipe, two rewards"): the spectral-norm arm completed where the gp10 arm
 # had cells. p8adv4, ten reported seeds: trained without termination (four tasks), clean HalfCheetah and CartPole, one
 # demonstration on Hopper and Ant. p8adv4st, the five seeds of FOCUS's standing cells: 20 / 45 % standing insert.
+# Timing of the spectral-norm arm on the reference GPU (RTX 3090, as p3time; writer R40 addendum 4): one run per task,
+# extrapolated with timing.py --timing p8advtime --main p8adv3 (p8adv4 for HalfCheetah / CartPole).
+p8advtime:
+  seeds: reported
+  n_seeds: 1
+  tasks: [hopper, ant, humanoid, snu_humanoid, cheetah, cartpoleswingup]
+  arms: [f_fix_adv_sn__anneal]
+
 p8adv4:
   seeds: reported
   n_seeds: 10
