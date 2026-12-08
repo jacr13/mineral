@@ -298,6 +298,8 @@ class FOCUS(SHAC):
                     elif self.shac_config.max_grad_norm is not None:
                         nn.utils.clip_grad_norm_(self.actor.parameters(), self.shac_config.max_grad_norm)
                 grad_norm_after_clip = grad_norm(self.actor.parameters())
+                if self.shac_config.max_grad_norm is not None:  # writer R40 (3): share of updates the clip changed
+                    info["diag_actor_clipped"] = (grad_norm_before_clip > self.shac_config.max_grad_norm).float()
 
                 if torch.isnan(grad_norm_before_clip) or grad_norm_before_clip > 1e6:
                     print("NaN gradient - skipping update", grad_norm_before_clip)
@@ -327,6 +329,9 @@ class FOCUS(SHAC):
                 "diag_demo_feat_nonfinite",
                 "diag_actor_grad_nonfinite",
                 "diag_actor_loss_nonfinite",
+                "diag_drds_mean",
+                "diag_drds_p95",
+                "diag_actor_clipped",
             )
             for key in stat_keys + tuple(k for k in info if k.startswith("adv_")):
                 if key in info:
@@ -597,6 +602,27 @@ class FOCUS(SHAC):
             info["diag_demo_feat_nonfinite"] = (~torch.isfinite(exp_z)).float().sum()
         info["pseudo_reward_mean"] = per_step_rewards.detach().mean()
         info["pseudo_reward_std"] = per_step_rewards.detach().std(unbiased=False)
+        # writer R40 (3): how steep the reward is in the state. Every diag_reward_grad_every epochs (0 = off): the
+        # gradient of the window's total reward w.r.t. each state of the window (the normalised states both rewards
+        # see), its norm per (env, step), mean and 95th percentile over the finite ones. Logging only: retain_graph
+        # keeps the graph for the actor's backward, nothing feeds back into training.
+        every = int(self.focus_config.get("diag_reward_grad_every", 0) or 0)
+        if every > 0 and self.epoch % every == 0:
+            states = [v for v in obs_window.values() if torch.is_tensor(v) and v.requires_grad]
+            if states and per_step_rewards.requires_grad:
+                grads = torch.autograd.grad(per_step_rewards.sum(), states, retain_graph=True, allow_unused=True)
+                sq = None
+                for g in grads:
+                    if g is None:
+                        continue
+                    n2 = g.detach().reshape(g.shape[0], g.shape[1], -1).pow(2).sum(-1)
+                    sq = n2 if sq is None else sq + n2
+                if sq is not None:
+                    gn = sq.sqrt()
+                    gn = gn[torch.isfinite(gn)]
+                    if gn.numel() > 0:
+                        info["diag_drds_mean"] = gn.mean()
+                        info["diag_drds_p95"] = torch.quantile(gn.float(), 0.95)
         if per_step_costs is not None:
             info["imitation_loss"] = loss.detach()
             info["per_step_cost_mean"] = per_step_costs.detach().mean()

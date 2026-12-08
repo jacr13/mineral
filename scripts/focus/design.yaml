@@ -318,6 +318,13 @@ p8advtune:
 # demonstration on Hopper and Ant. p8adv4st, the five seeds of FOCUS's standing cells: 20 / 45 % standing insert.
 # Timing of the spectral-norm arm on the reference GPU (RTX 3090, as p3time; writer R40 addendum 4): one run per task,
 # extrapolated with timing.py --timing p8advtime --main p8adv3 (p8adv4 for HalfCheetah / CartPole).
+# writer R40 (3) (Joao 2026-12-08): why the regulariser decides. The fixed transport reward and the two discriminators
+# with |d r / d s| logged every 25 epochs, tuning seeds, the two humanoids (logging runs, not reported scores).
+p8advdiag:
+  seeds: tuning
+  tasks: [humanoid, snu_humanoid]
+  arms: [f_fix_diag_ot__anneal, f_fix_diag_gp10__anneal, f_fix_diag_sn__anneal]
+
 p8advtime:
   seeds: reported
   n_seeds: 1

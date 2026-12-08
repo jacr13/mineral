@@ -94,3 +94,4 @@ focus:
   adv_disc_spectral_norm: false # spectral normalisation of D's linear layers (LayerNorm dropped then)
   adv_replay_size: 0 # > 0: FIFO buffer of past agent transitions, half of D's agent negatives (AMP)
   adv_disc_lr_schedule: constant # constant | linear (follows the actor's linear schedule)
+  diag_reward_grad_every: 0 # > 0: log |d reward / d state| every N epochs (writer R40 (3), logging only)
