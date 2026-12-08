@@ -47,7 +47,7 @@ HARD = ['ant', 'humanoid', 'snu_humanoid']
 BASELINES = ['bl_gaifo_tuned', 'bl_maad_tuned', 'bl_dac', 'bl_opolo', 'bl_pwil_tuned', 'bl_lwail', 'bl_oops_tuned',
              'bl_ild_tuned', 'bl_diffmimic', 'bl_bco', 'bl_gail_tuned', 'bl_bc']
 NB = 10_000
-MIN_N = {'mainablation5': 5, 'advfirstorder': 5, 'noisecost': 5, 'advfollowup': 5, 'advhardnoise': 5}  # paired seeds a cell needs (10 otherwise)
+MIN_N = {'mainablation5': 5, 'advfirstorder': 5, 'noisecost': 5, 'advfollowup': 5, 'advhardnoise': 5, 'advsnstand': 5}  # paired seeds a cell needs (10 otherwise)
 
 
 def load(batch):
@@ -191,6 +191,20 @@ def main():
             comps.append(('advbest', t, arm, M, adv2.get((t, arm)), main_.get((t, M))))
     adv3 = load('p8adv3') if os.path.exists(os.path.join(table.DATA, 'snapshot_p8adv3.tsv')) else {}
     adv3x = load('p8adv3x') if os.path.exists(os.path.join(table.DATA, 'snapshot_p8adv3x.tsv')) else {}
+    # writer R40 addendum (5): the spectral-norm arm's new cells (p8adv4: no termination, one demonstration on Hopper /
+    # Ant, clean HalfCheetah / CartPole; p8adv4st: standing insert, FOCUS's five seeds), against FOCUS
+    adv4 = load('p8adv4') if os.path.exists(os.path.join(table.DATA, 'snapshot_p8adv4.tsv')) else {}
+    adv4st = load('p8adv4st') if os.path.exists(os.path.join(table.DATA, 'snapshot_p8adv4st.tsv')) else {}
+    for (t, arm) in sorted(adv4):
+        if arm == 'f_fix_adv_sn__anneal__noterm':
+            comps.append(('advsnnoterm', t, arm, M + '__noterm', adv4.get((t, arm)), main_.get((t, M + '__noterm'))))
+        elif arm == 'f_fix_adv_sn_demos1__anneal':
+            comps.append(('advsndemo', t, arm, 'f_fix_demos1__anneal', adv4.get((t, arm)), main_.get((t, 'f_fix_demos1__anneal'))))
+        elif arm == 'f_fix_adv_sn__anneal':
+            comps.append(('advhard', t, arm, M, adv4.get((t, arm)), main_.get((t, M))))
+    for (t, arm) in sorted(adv4st):
+        ref = M + arm[len('f_fix_adv_sn__anneal'):]
+        comps.append(('advsnstand', t, arm, ref, adv4st.get((t, arm)), main_.get((t, ref))))
     for (t, arm) in sorted(adv3x):  # the hardened variant at sigma 0.3 / 1 (5 seeds) vs FOCUS at the same sigma
         if arm.startswith('f_fix_adv_sn__anneal__n'):
             ref = M + arm[len('f_fix_adv_sn__anneal'):]
