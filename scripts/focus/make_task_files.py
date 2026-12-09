@@ -269,6 +269,18 @@ F_ARMS['f_fix_adv_sn_demos1'] = dict(F_ARMS['f_fix_adv_sn'], _n_trajs=1)
 F_ARMS['f_fix_diag_ot'] = dict(F_ARMS['f_fix_ot'], diag_reward_grad_every=25)
 F_ARMS['f_fix_diag_gp10'] = dict(F_ARMS['f_fix_adv_gp10'], diag_reward_grad_every=25)
 F_ARMS['f_fix_diag_sn'] = dict(F_ARMS['f_fix_adv_sn'], diag_reward_grad_every=25)
+# writer R41 (1), confirmed by Joao 2026-12-08: the regulariser and LayerNorm separated. gp10 without LayerNorm (must), and
+# spectral norm with LayerNorm kept (LayerNorm divides by the activations' std and has a learned gain, so D is no longer
+# 1-Lipschitz by construction; run as the other corner of the 2 x 2)
+F_ARMS['f_fix_adv_gp10_noln'] = dict(F_ARMS['f_fix_adv_gp10'], adv_disc_layernorm=False)
+F_ARMS['f_fix_adv_sn_ln'] = dict(F_ARMS['f_fix_adv_sn'], adv_disc_layernorm=True)
+# writer R41 (2): ablations of the learned arm, as the fixed reward's p7ablate rows (one setting each against
+# f_fix_adv_sn): score-function estimator (learner's lr, and the fixed reward's tuned 2e-4), no critic
+F_ARMS['f_fix_adv_sn_ab_score_function'] = dict(F_ARMS['f_fix_adv_sn'], actor_grad_estimator='score_function')
+F_ARMS['f_fix_adv_sn_ab_score_function_lr2e-4'] = dict(
+    F_ARMS['f_fix_adv_sn'], actor_grad_estimator='score_function',
+    _shac=dict(actor_optim_kwargs=dict(lr=2e-4, betas=[0.7, 0.95])))
+F_ARMS['f_fix_adv_sn_ab_critic_off'] = dict(F_ARMS['f_fix_adv_sn'], critic_disabled=True)
 # ordering test (p5order): positions-only matching; f_main_ot (all features) is the control
 F_ARMS['f_pos_ot'] = dict(_N, _positions=True)
 F_ARMS['f_pos_dtw'] = dict(_N, _positions=True, imitation_loss_type='softdtw')

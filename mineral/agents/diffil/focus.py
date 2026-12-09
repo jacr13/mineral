@@ -215,7 +215,11 @@ class FOCUS(SHAC):
         #   current statistics when used). The policy never sees the buffer; its update stays on-policy.
         # - adv_disc_lr_schedule "linear": D's learning rate follows the actor's linear schedule (same ratio to its start).
         self.adv_disc_sn = bool(cfg.get("adv_disc_spectral_norm", False))
-        norm_type = None if self.adv_disc_sn else "LayerNorm"
+        # adv_disc_layernorm (writer R41 (1)): LayerNorm after D's hidden layers, independent of spectral normalisation;
+        # null keeps each setting's default (LayerNorm without spectral norm, none with it), true / false force it
+        ln = cfg.get("adv_disc_layernorm", None)
+        self.adv_disc_ln = (not self.adv_disc_sn) if ln is None else bool(ln)
+        norm_type = "LayerNorm" if self.adv_disc_ln else None
         # the GAIfO baseline's discriminator (cfgs/agent/GAIfO/DFlex.yaml): MLP 128-128, LayerNorm, SiLU, on [s, s']
         self.adv_disc = TransitionDiscriminator(
             {"obs": (obs_dim,)}, use_actions=False,
@@ -261,7 +265,7 @@ class FOCUS(SHAC):
         self._adv_exp_next = {k: v[n_idx, t_idx] for k, v in next_obs.items()}
         print(f"FOCUS adversarial: {n_idx.numel()} expert transitions from {N} demonstrations; D {units}, "
               f"gp {self.adv_gp_type} x {self.adv_gp_weight:g}, {self.adv_disc_updates} updates / epoch, "
-              f"spectral norm {self.adv_disc_sn}, replay {self.adv_replay_size}, D lr {self.adv_disc_lr_schedule}")
+              f"spectral norm {self.adv_disc_sn}, LayerNorm {self.adv_disc_ln}, replay {self.adv_replay_size}, D lr {self.adv_disc_lr_schedule}")
 
     def update_actor(self):
         results = collections.defaultdict(list)
