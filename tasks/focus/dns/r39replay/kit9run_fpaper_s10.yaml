@@ -1,0 +1,9 @@
+# R39 / R40 (2) replay of run 9433d781 (kit9run_fpaper_s10): its final policy from the clip's first frame, 64 deterministic and 64
+# sampled episodes (scripts/focus/dns_replay.py: length, full-clip fraction, return and its terms, distance walked).
+# The run's resolved_config.yaml and ckpt/final.pth are attached as replay_in (policy only, no demonstration data).
+run_dir: replay_in
+ckpts: [ckpt/final.pth]
+episodes: 64
+task:
+  env:
+    reset: start
