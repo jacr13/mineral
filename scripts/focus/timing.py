@@ -126,10 +126,13 @@ def write_tex(batch, rows, vals):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--timing', default='p3time')
-    ap.add_argument('--main', default='p3main')
+    ap.add_argument('--main', default='p3main', help='batch(es) of the full runs, comma-separated (e.g. p8adv3,p8adv4)')
     a = ap.parse_args()
-    tim, cur, main_runs = timing_runs(a.timing), curves(a.main), manifest(a.main)
-    fin = final_seconds(a.main)
+    tim, cur, main_runs, fin = timing_runs(a.timing), {}, {}, {}
+    for m in a.main.split(','):  # the full runs of a task may sit in another batch (HalfCheetah / CartPole: p8adv4)
+        cur.update(curves(m))
+        main_runs.update(manifest(m))
+        fin.update(final_seconds(m))
     arms = sorted({arm for _, arm in tim}, key=lambda x: (not x.startswith('f_'), x))
     rows, vals = [], {}
     for arm in arms:
