@@ -47,7 +47,7 @@ HARD = ['ant', 'humanoid', 'snu_humanoid']
 BASELINES = ['bl_gaifo_tuned', 'bl_maad_tuned', 'bl_dac', 'bl_opolo', 'bl_pwil_tuned', 'bl_lwail', 'bl_oops_tuned',
              'bl_ild_tuned', 'bl_diffmimic', 'bl_bco', 'bl_gail_tuned', 'bl_bc']
 NB = 10_000
-MIN_N = {'mainablation5': 5, 'advfirstorder': 5, 'noisecost': 5, 'advfollowup': 5, 'advhardnoise': 5, 'advsnstand': 5}  # paired seeds a cell needs (10 otherwise)
+MIN_N = {'mainablation5': 5, 'advfirstorder': 5, 'noisecost': 5, 'advfollowup': 5, 'advhardnoise': 5, 'advsnstand': 5, 'advgnstand': 5, 'advgnvssnstand': 5}  # paired seeds a cell needs (10 otherwise)
 
 
 def load(batch):
@@ -214,6 +214,26 @@ def main():
     for (t, arm) in sorted(adv3):
         if arm in adv3_ref:
             comps.append(('advhard', t, arm, adv3_ref[arm], adv3.get((t, arm)), main_.get((t, adv3_ref[arm]))))
+
+    # Joao 2026-12-10, framing (b): the learned reward as a family. The gradient-penalty discriminator without LayerNorm
+    # (p8adv5 clean Humanoid / SNU, p8adv5x / p8adv5xst Humanoid no termination / 45 % standing, p9gn, p9gnst) against
+    # FOCUS with the same demonstrations (advgn) and against the spectral-norm arm in the same condition (advgnvssn)
+    G = 'f_fix_adv_gp10_noln'
+    gn = {}
+    for b in ('p8adv5', 'p8adv5x', 'p8adv5xst', 'p9gn', 'p9gnst'):
+        if os.path.exists(os.path.join(table.DATA, f'snapshot_{b}.tsv')):
+            gn.update({k: v for k, v in load(b).items() if k[1].startswith(G)})
+    sn = {}
+    for d in (adv3, adv3x, adv4, adv4st):
+        sn.update({k: v for k, v in d.items() if k[1].startswith('f_fix_adv_sn_') or k[1].startswith('f_fix_adv_sn__')})
+    for (t, arm) in sorted(gn):
+        if arm.startswith(G + '_demos1'):
+            ref, sn_arm = 'f_fix_demos1__anneal', 'f_fix_adv_sn_demos1__anneal'
+        else:
+            suf = arm[len(G + '__anneal'):]
+            ref, sn_arm = M + suf, 'f_fix_adv_sn__anneal' + suf
+        comps.append(('advgnstand' if '__st' in arm else 'advgn', t, arm, ref, gn.get((t, arm)), main_.get((t, ref))))
+        comps.append(('advgnvssnstand' if '__st' in arm else 'advgnvssn', t, arm, sn_arm, gn.get((t, arm)), sn.get((t, sn_arm))))
 
     # R37 (2): FOCUS with the squared Euclidean cost and with the exp map at sigma 2 (5 seeds) against the main arm at
     # sigma 2; R37 (8): ILD in its annealed form against the main arm (ten seeds)
