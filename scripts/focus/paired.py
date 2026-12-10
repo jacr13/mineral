@@ -47,7 +47,7 @@ HARD = ['ant', 'humanoid', 'snu_humanoid']
 BASELINES = ['bl_gaifo_tuned', 'bl_maad_tuned', 'bl_dac', 'bl_opolo', 'bl_pwil_tuned', 'bl_lwail', 'bl_oops_tuned',
              'bl_ild_tuned', 'bl_diffmimic', 'bl_bco', 'bl_gail_tuned', 'bl_bc']
 NB = 10_000
-MIN_N = {'mainablation5': 5, 'advfirstorder': 5, 'noisecost': 5, 'advfollowup': 5, 'advhardnoise': 5, 'advsnstand': 5, 'advgnstand': 5, 'advgnvssnstand': 5, 'dnormab': 5}  # paired seeds a cell needs (10 otherwise)
+MIN_N = {'mainablation5': 5, 'advfirstorder': 5, 'noisecost': 5, 'advfollowup': 5, 'advhardnoise': 5, 'advsnstand': 5, 'advgnstand': 5, 'advgnvssnstand': 5, 'dnormab': 5, 'advsnab': 5, 'advgnab': 5}  # paired seeds a cell needs (10 otherwise)
 
 
 def load(batch):
@@ -220,7 +220,7 @@ def main():
     # FOCUS with the same demonstrations (advgn) and against the spectral-norm arm in the same condition (advgnvssn)
     G = 'f_fix_adv_gp10_noln'
     gn = {}
-    for b in ('p8adv5', 'p8adv5x', 'p8adv5xst', 'p9gn', 'p9gnst'):
+    for b in ('p8adv5', 'p8adv5x', 'p8adv5xst', 'p9gn', 'p9gnst', 'p9gnx'):
         if os.path.exists(os.path.join(table.DATA, f'snapshot_{b}.tsv')):
             gn.update({k: v for k, v in load(b).items() if k[1].startswith(G)})
     sn = {}
@@ -234,6 +234,16 @@ def main():
             ref, sn_arm = M + suf, 'f_fix_adv_sn__anneal' + suf
         comps.append(('advgnstand' if '__st' in arm else 'advgn', t, arm, ref, gn.get((t, arm)), main_.get((t, ref))))
         comps.append(('advgnvssnstand' if '__st' in arm else 'advgnvssn', t, arm, sn_arm, gn.get((t, arm)), sn.get((t, sn_arm))))
+
+    # writer R41 (2) / Joao 2026-12-10: ablations of each discriminator (score function, no critic; seeds 100-500)
+    # against the full discriminator arm on the same seeds
+    for bname, set_, ctrl, ctrl_data in (('p8adv5ab', 'advsnab', 'f_fix_adv_sn__anneal', sn),
+                                         ('p9gnab', 'advgnab', G + '__anneal', gn)):
+        if not os.path.exists(os.path.join(table.DATA, f'snapshot_{bname}.tsv')):
+            continue
+        ab = load(bname)
+        for (t, arm) in sorted(ab):
+            comps.append((set_, t, arm, ctrl, ab.get((t, arm)), ctrl_data.get((t, ctrl))))
 
     # writer R42 (also): the normalisation variants (cost inputs normalised by the demonstrations' fixed mean / std)
     # against the main arm on the same five seeds
