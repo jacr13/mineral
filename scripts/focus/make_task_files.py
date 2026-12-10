@@ -277,6 +277,12 @@ F_ARMS['f_fix_adv_sn_ln'] = dict(F_ARMS['f_fix_adv_sn'], adv_disc_layernorm=True
 # Joao 2026-12-09: the learned reward of the paper becomes gp10 without LayerNorm (R41 (1): no collapse on the humanoids;
 # keeps the standing and most of the no-termination robustness that spectral norm loses); its one-demonstration arm
 F_ARMS['f_fix_adv_gp10_noln_demos1'] = dict(F_ARMS['f_fix_adv_gp10_noln'], _n_trajs=1)
+# Joao 2026-12-10: the ablations of the learned reward (as R41 (2) on the spectral-norm arm) on the gradient-penalty arm
+F_ARMS['f_fix_adv_gp10_noln_ab_score_function'] = dict(F_ARMS['f_fix_adv_gp10_noln'], actor_grad_estimator='score_function')
+F_ARMS['f_fix_adv_gp10_noln_ab_score_function_lr2e-4'] = dict(
+    F_ARMS['f_fix_adv_gp10_noln'], actor_grad_estimator='score_function',
+    _shac=dict(actor_optim_kwargs=dict(lr=2e-4, betas=[0.7, 0.95])))
+F_ARMS['f_fix_adv_gp10_noln_ab_critic_off'] = dict(F_ARMS['f_fix_adv_gp10_noln'], critic_disabled=True)
 # writer R41 (2): ablations of the learned arm, as the fixed reward's p7ablate rows (one setting each against
 # f_fix_adv_sn): score-function estimator (learner's lr, and the fixed reward's tuned 2e-4), no critic
 F_ARMS['f_fix_adv_sn_ab_score_function'] = dict(F_ARMS['f_fix_adv_sn'], actor_grad_estimator='score_function')
