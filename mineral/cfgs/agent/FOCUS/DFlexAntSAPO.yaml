@@ -93,6 +93,10 @@ focus:
   adv_reward_clip: 10.0 # rewards clamped to [-clip, clip]
   adv_disc_spectral_norm: false # spectral normalisation of D's linear layers (LayerNorm dropped then)
   adv_disc_layernorm: null # LayerNorm in D: null = without spectral norm only; true / false force it
+  adv_add_transport: false # writer R42 (2): add the transport reward (FOCUS-T) to the discriminator reward
+  adv_transport_loss_type: ot
+  adv_combine_norm: none # none | running_mean (each reward divided by its running mean before the sum)
+  adv_combine_momentum: 0.99
   adv_replay_size: 0 # > 0: FIFO buffer of past agent transitions, half of D's agent negatives (AMP)
   adv_disc_lr_schedule: constant # constant | linear (follows the actor's linear schedule)
   diag_reward_grad_every: 0 # > 0: log |d reward / d state| every N epochs (writer R40 (3), logging only)

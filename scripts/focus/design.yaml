@@ -484,3 +484,29 @@ p9gnx:
   tasks: [hopper, ant, humanoid, snu_humanoid]
   arms: [f_fix_adv_gp10_noln__anneal__n0.3]
 
+# writer R42 (3), Joao 2026-12-10: corruption that is not independent noise (offset, AR(1)-correlated, dropped frames;
+# make_derived_demos.py, seed 0, files in the cluster's shared inputs), the three rewards, seeds 100-500
+p9corr:
+  seeds: reported
+  n_seeds: 5
+  tasks: [hopper, humanoid]
+  arms: [f_fix_ot__anneal__off1, f_fix_ot__anneal__corr2, f_fix_ot__anneal__drop50, f_fix_adv_sn__anneal__off1, f_fix_adv_sn__anneal__corr2, f_fix_adv_sn__anneal__drop50, f_fix_adv_gp10_noln__anneal__off1, f_fix_adv_gp10_noln__anneal__corr2, f_fix_adv_gp10_noln__anneal__drop50]
+
+# writer R42 (2), Joao 2026-12-10: the combination pilot (tuning seeds): Humanoid clean / no termination / sigma 2, SNU
+# Humanoid no termination; plain sum and running-mean-normalised sum, with each discriminator
+p9comb:
+  seeds: tuning
+  tasks: [humanoid, snu_humanoid]
+  arms: [f_fix_comb_gp10__anneal, f_fix_comb_gp10__anneal__noterm, f_fix_comb_gp10__anneal__n2, f_fix_comb_sn__anneal, f_fix_comb_sn__anneal__noterm, f_fix_comb_sn__anneal__n2, f_fix_combn_gp10__anneal, f_fix_combn_gp10__anneal__noterm, f_fix_combn_gp10__anneal__n2, f_fix_combn_sn__anneal, f_fix_combn_sn__anneal__noterm, f_fix_combn_sn__anneal__n2]
+  skip:
+    snu_humanoid: [f_fix_comb_gp10__anneal, f_fix_comb_gp10__anneal__n2, f_fix_comb_sn__anneal, f_fix_comb_sn__anneal__n2, f_fix_combn_gp10__anneal, f_fix_combn_gp10__anneal__n2, f_fix_combn_sn__anneal, f_fix_combn_sn__anneal__n2]
+
+# its single-reward controls on the same tuning seeds that do not exist yet (FOCUS clean Humanoid = p8advdiag's logging
+# run f_fix_diag_ot__anneal, which trains as f_fix_ot__anneal; SN clean = p8advhard)
+p9combctl:
+  seeds: tuning
+  tasks: [humanoid, snu_humanoid]
+  arms: [f_fix_adv_gp10_noln__anneal, f_fix_ot__anneal__noterm, f_fix_ot__anneal__n2, f_fix_adv_sn__anneal__noterm, f_fix_adv_sn__anneal__n2, f_fix_adv_gp10_noln__anneal__noterm, f_fix_adv_gp10_noln__anneal__n2]
+  skip:
+    snu_humanoid: [f_fix_adv_gp10_noln__anneal, f_fix_ot__anneal__n2, f_fix_adv_sn__anneal__n2, f_fix_adv_gp10_noln__anneal__n2]
+

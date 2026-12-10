@@ -18,6 +18,23 @@ own first state (the reset pose) repeated for round(PCT / 100 x length) steps at
 length, so its end is cut. The inserted steps have zero action and reward; the done flag stays on the last valid
 step. Output <name>_stand<PCT>.pt and a .json.
 
+offset / corr / drop (writer R42 (3), Joao 2026-12-10: corruption that is not independent noise). Each takes the first 8
+episodes of a clean file; per-dimension scales std_d are those of make_noisy_demos.py (the valid steps of the whole
+128-episode pool); the random draws use torch.Generator seeded with SEED (default 0), so every arm and run sees the same
+file. Every episode is rebuilt from its state sequence s_0 .. s_L, so obs / next_obs stay consistent.
+  python scripts/focus/make_derived_demos.py offset OUT_DIR CLEAN_FILE SCALE [--seed 0]
+      per episode and dimension a constant b ~ N(0, (SCALE std_d)^2), added at every step (a calibration error).
+      Output <name>_offset<SCALE>.pt.
+  python scripts/focus/make_derived_demos.py corr OUT_DIR CLEAN_FILE SIGMA [--tau 10] [--seed 0]
+      AR(1) noise per episode and dimension, x_t = phi x_(t-1) + sqrt(1 - phi^2) e_t, phi = exp(-1 / tau), started from
+      its stationary law: marginal std SIGMA std_d (as make_noisy_demos SIGMA), correlation time tau steps.
+      Output <name>_corr<SIGMA>.pt.
+  python scripts/focus/make_derived_demos.py drop OUT_DIR CLEAN_FILE PCT [--seed 0]
+      every state of an episode is dropped with probability PCT / 100 (the first state always kept), the kept states are
+      treated as contiguous (the motion runs about 1 / (1 - PCT / 100) times faster, irregularly); all episodes are cut
+      to the shortest kept length, so the file has no padding (FOCUS crops windows over the whole stored length).
+      act / rew are those of the kept states (unused by the methods under test). Output <name>_drop<PCT>.pt.
+
 The demonstrations are DFlex experts' rollouts (no motion-capture data).
 """
 import argparse
@@ -126,6 +143,81 @@ def stand(out_dir, clean_path, pct, keep=8):
     return dst, inserted
 
 
+def pool_std(d, key):
+    o = d['obs'][key]
+    valid = torch.arange(o.shape[1])[None, :] < d['lengths'][:, None]
+    return o[valid].float().std(0)
+
+
+def _rebuild(d, keep, seq_fn, tag, meta, out_dir, clean_path):
+    """New file from the first `keep` episodes: seq_fn(key, e, seq [L+1, D]) -> new state sequence [L'+1, D]."""
+    out = {k: (v[:keep].clone() if torch.is_tensor(v) else v) for k, v in d.items() if k not in ('obs', 'next_obs')}
+    out['obs'], out['next_obs'] = {}, {}
+    for key in d['obs']:
+        seqs = []
+        for e in range(keep):
+            L = int(d['lengths'][e])
+            seq = torch.cat([d['obs'][key][e, :L], d['next_obs'][key][e, L - 1:L]], 0)
+            seqs.append(seq_fn(key, e, seq))
+        Lnew = min(s.shape[0] for s in seqs) - 1
+        out['obs'][key] = torch.stack([s[:Lnew] for s in seqs]).to(d['obs'][key].dtype)
+        out['next_obs'][key] = torch.stack([s[1:Lnew + 1] for s in seqs]).to(d['obs'][key].dtype)
+    if Lnew != out['act'].shape[1]:  # drop: shorter episodes; act / rew of the kept states, done on the last step
+        out['act'] = torch.stack([out['act'][e][meta['kept'][e][:Lnew]] for e in range(keep)])
+        out['rew'] = torch.stack([out['rew'][e][meta['kept'][e][:Lnew]] for e in range(keep)])
+    out['done'] = torch.zeros(keep, Lnew, dtype=d['done'].dtype)
+    out['done'][:, -1] = 1
+    out['lengths'] = torch.full((keep,), Lnew, dtype=d['lengths'].dtype)
+    dst = os.path.join(out_dir, os.path.basename(clean_path)[:-3] + tag + '.pt')
+    torch.save(out, dst)
+    meta = {k: v for k, v in meta.items() if k != 'kept'}
+    json.dump(dict(source=os.path.basename(clean_path), episodes=keep, length=Lnew, **meta), open(dst[:-3] + '.json', 'w'),
+              indent=1)
+    return dst, Lnew
+
+
+def offset(out_dir, clean_path, scale, seed=0, keep=8):
+    d = torch.load(clean_path, map_location='cpu', weights_only=False)
+    g = torch.Generator().manual_seed(seed)
+    b = {k: torch.randn(keep, pool_std(d, k).shape[0], generator=g) * scale * pool_std(d, k) for k in d['obs']}
+    return _rebuild(d, keep, lambda k, e, s: s + b[k][e].to(s.dtype), f'_offset{scale:g}',
+                    dict(scale=scale, seed=seed, note='constant per-episode, per-dimension shift'), out_dir, clean_path)
+
+
+def corr(out_dir, clean_path, sigma, tau=10.0, seed=0, keep=8):
+    d = torch.load(clean_path, map_location='cpu', weights_only=False)
+    g = torch.Generator().manual_seed(seed)
+    phi = math.exp(-1.0 / tau)
+    noise = {}
+    for k in d['obs']:
+        sd = pool_std(d, k)
+        L1 = d['obs'][k].shape[1] + 1
+        x = torch.zeros(keep, L1, sd.shape[0])
+        x[:, 0] = torch.randn(keep, sd.shape[0], generator=g)
+        for t in range(1, L1):
+            x[:, t] = phi * x[:, t - 1] + math.sqrt(1 - phi ** 2) * torch.randn(keep, sd.shape[0], generator=g)
+        noise[k] = x * sigma * sd
+    return _rebuild(d, keep, lambda k, e, s: s + noise[k][e, :s.shape[0]].to(s.dtype), f'_corr{sigma:g}',
+                    dict(sigma=sigma, tau=tau, phi=phi, seed=seed, note='AR(1) noise, stationary start'), out_dir,
+                    clean_path)
+
+
+def drop(out_dir, clean_path, pct, seed=0, keep=8):
+    d = torch.load(clean_path, map_location='cpu', weights_only=False)
+    g = torch.Generator().manual_seed(seed)
+    kept = []
+    for e in range(keep):
+        L = int(d['lengths'][e])
+        m = torch.rand(L + 1, generator=g) >= pct / 100.0
+        m[0] = True
+        kept.append(torch.nonzero(m)[:, 0])
+    kept_act = [ix[ix < int(d['lengths'][e])] for e, ix in enumerate(kept)]
+    return _rebuild(d, keep, lambda k, e, s: s[kept[e]], f'_drop{pct:g}',
+                    dict(pct=pct, seed=seed, kept_states=[int(len(ix)) for ix in kept], kept=kept_act,
+                         note='frames dropped, kept ones treated as contiguous; cut to the shortest episode'),
+                    out_dir, clean_path)
+
+
 if __name__ == '__main__':
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest='mode', required=True)
@@ -134,11 +226,23 @@ if __name__ == '__main__':
     a.add_argument('--widths', nargs='+', type=float, default=[1, 2, 3, 5, 8, 12])
     b = sub.add_parser('stand')
     b.add_argument('out_dir'); b.add_argument('clean'); b.add_argument('pct', nargs='+', type=float)
+    for name in ('offset', 'corr', 'drop'):
+        c = sub.add_parser(name)
+        c.add_argument('out_dir'); c.add_argument('clean'); c.add_argument('value', type=float)
+        c.add_argument('--seed', type=int, default=0)
+        if name == 'corr':
+            c.add_argument('--tau', type=float, default=10.0)
     args = ap.parse_args()
     os.makedirs(args.out_dir, exist_ok=True)
     if args.mode == 'lowpass':
         dst, rep = lowpass(args.out_dir, args.noisy, args.clean, args.widths)
         print(dst, {k: (v['width'], round(v['mse_by_width']['0'], 3), round(v['mse_by_width'][str(v['width'])], 3)) for k, v in rep.items()})
-    else:
+    elif args.mode == 'stand':
         for p in args.pct:
             print(*stand(args.out_dir, args.clean, p))
+    elif args.mode == 'offset':
+        print(*offset(args.out_dir, args.clean, args.value, args.seed))
+    elif args.mode == 'corr':
+        print(*corr(args.out_dir, args.clean, args.value, args.tau, args.seed))
+    else:
+        print(*drop(args.out_dir, args.clean, args.value, args.seed))

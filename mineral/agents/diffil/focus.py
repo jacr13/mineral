@@ -183,6 +183,24 @@ class FOCUS(SHAC):
             self.loss_fn = ChamferImitationLoss()
         elif self.imitation_loss_type == "adversarial":
             self._init_adversarial()
+            # writer R42 (2): the discriminator reward plus the transport reward (the config's transport keys, as the main
+            # arm: imitation_loss_type adv_transport_loss_type, default "ot"); adv_combine_norm none | running_mean
+            self.adv_add_transport = bool(self.focus_config.get("adv_add_transport", False))
+            self.adv_combine_norm = self.focus_config.get("adv_combine_norm", "none")
+            if self.adv_combine_norm not in ("none", "running_mean"):
+                raise ValueError(f"Invalid adv_combine_norm: {self.adv_combine_norm}")
+            self.adv_combine_momentum = float(self.focus_config.get("adv_combine_momentum", 0.99))
+            self._adv_comb_ema = {}
+            if self.adv_add_transport:
+                obs_dim = self.num_obs
+                if self.network_config.get("encoder", None) is not None:
+                    obs_dim = self.encoder.out_dim
+                if self.loss_feature_dims is not None:
+                    obs_dim = len(self.loss_feature_dims)
+                cfg = dict(self.focus_config)
+                cfg["imitation_loss_type"] = self.focus_config.get("adv_transport_loss_type", "ot")
+                self.loss_fn = build_focus_loss(cfg, self.horizon_len, obs_dim, self.device)
+                print(f"FOCUS adversarial + transport ({cfg['imitation_loss_type']}), combine norm {self.adv_combine_norm}")
         else:
             raise NotImplementedError(self.imitation_loss_type)
 
@@ -566,30 +584,11 @@ class FOCUS(SHAC):
                 prev_window, obs_window, obs_rms if self.obs_rms is not None else None
             )
             per_step_costs, exp_z = None, info.pop("_exp_features")
+            if self.adv_add_transport:  # writer R42 (2): + the transport reward of the same window, as in its own arm
+                r_t, _, _, _ = self._transport_rewards(obs_window, obs_rms)  # its info is not merged (D's is kept)
+                per_step_rewards = self._combine_rewards(r_t, per_step_rewards, info)
         else:
-            with torch.no_grad():
-                if self.loss_norm_stats is not None:
-                    obs_exp = self._demo_normalize(self.demos["obs"])
-                elif self.obs_rms is not None:
-                    obs_exp = {k: obs_rms[k].normalize(v) for k, v in self.demos["obs"].items()}
-                else:
-                    obs_exp = self.demos["obs"]
-
-            obs_z = self._encode_window(obs_window)
-            exp_z = self._encode_window(obs_exp).detach()
-            if self.loss_feature_dims is not None:  # match on these feature dimensions only (actor and critic see all)
-                obs_z = obs_z[..., self.loss_feature_dims]
-                exp_z = exp_z[..., self.loss_feature_dims]
-
-            self.timer.start("train/compute_actor_loss/loss_fn")
-            loss, info = self.loss_fn(obs_z, exp_z, sim_is_window=True)
-            self.timer.end("train/compute_actor_loss/loss_fn")
-
-            if "per_step_costs" not in info:
-                raise ValueError("BestOfK info missing per_step_costs for FOCUS")
-            self._maybe_save_plan_heatmaps(info)
-            per_step_costs = info.pop("per_step_costs")  # [B,T]
-            per_step_rewards = self._build_pseudo_rewards(per_step_costs)
+            per_step_rewards, per_step_costs, info, exp_z = self._transport_rewards(obs_window, obs_rms)
         with torch.no_grad():  # diagnostics of non-finite epochs (logging only, nothing below changes training)
             obs_ok = torch.stack([torch.isfinite(v).reshape(v.shape[0], v.shape[1], -1).all(-1)
                                   for v in obs_window.values()]).all(0)  # [B,T]
@@ -628,7 +627,7 @@ class FOCUS(SHAC):
                         info["diag_drds_mean"] = gn.mean()
                         info["diag_drds_p95"] = torch.quantile(gn.float(), 0.95)
         if per_step_costs is not None:
-            info["imitation_loss"] = loss.detach()
+            info["imitation_loss"] = info.pop("_loss").detach()
             info["per_step_cost_mean"] = per_step_costs.detach().mean()
             info["per_step_cost_std"] = per_step_costs.detach().std(unbiased=False)
             # share of steps where exp(-c) has underflowed to nothing (no learning signal from an exp-type map)
@@ -928,6 +927,55 @@ class FOCUS(SHAC):
             info["adv_logit_expert_mean"] = self.adv_disc.logits_from_features(x_exp).mean()
         info["_exp_features"] = x_exp
         return self._shape_rewards(rewards), info
+
+    def _transport_rewards(self, obs_window, obs_rms):
+        """The transport reward of the window (FOCUS-T): per-step rewards [B, T], costs, the loss info, expert features."""
+        with torch.no_grad():
+            if self.loss_norm_stats is not None:
+                obs_exp = self._demo_normalize(self.demos["obs"])
+            elif self.obs_rms is not None:
+                obs_exp = {k: obs_rms[k].normalize(v) for k, v in self.demos["obs"].items()}
+            else:
+                obs_exp = self.demos["obs"]
+
+        obs_z = self._encode_window(obs_window)
+        exp_z = self._encode_window(obs_exp).detach()
+        if self.loss_feature_dims is not None:  # match on these feature dimensions only (actor and critic see all)
+            obs_z = obs_z[..., self.loss_feature_dims]
+            exp_z = exp_z[..., self.loss_feature_dims]
+
+        self.timer.start("train/compute_actor_loss/loss_fn")
+        loss, info = self.loss_fn(obs_z, exp_z, sim_is_window=True)
+        self.timer.end("train/compute_actor_loss/loss_fn")
+
+        if "per_step_costs" not in info:
+            raise ValueError("BestOfK info missing per_step_costs for FOCUS")
+        self._maybe_save_plan_heatmaps(info)
+        per_step_costs = info.pop("per_step_costs")  # [B,T]
+        info["_loss"] = loss
+        return self._build_pseudo_rewards(per_step_costs), per_step_costs, info, exp_z
+
+    def _combine_rewards(self, r_t, r_d, info):
+        """writer R42 (2): r = r_transport + r_discriminator, each as in its own arm; with adv_combine_norm
+        "running_mean" each is first divided by its running mean (exponential, momentum adv_combine_momentum, over the
+        finite steps of each rollout; the divisor is a constant, so gradients pass as through the plain sum)."""
+        with torch.no_grad():
+            m_t = r_t[torch.isfinite(r_t)].mean() if torch.isfinite(r_t).any() else None
+            m_d = r_d[torch.isfinite(r_d)].mean() if torch.isfinite(r_d).any() else None
+            info["adv_comb_transport_mean"] = m_t if m_t is not None else torch.tensor(float("nan"))
+            info["adv_comb_disc_mean"] = m_d if m_d is not None else torch.tensor(float("nan"))
+            if self.adv_combine_norm == "running_mean":
+                mom = self.adv_combine_momentum
+                for name, m in (("t", m_t), ("d", m_d)):
+                    if m is not None:
+                        old = self._adv_comb_ema.get(name)
+                        self._adv_comb_ema[name] = m.clone() if old is None else mom * old + (1 - mom) * m
+                info["adv_comb_ema_transport"] = self._adv_comb_ema.get("t", torch.tensor(float("nan")))
+                info["adv_comb_ema_disc"] = self._adv_comb_ema.get("d", torch.tensor(float("nan")))
+        if self.adv_combine_norm == "running_mean":
+            r_t = r_t / self._adv_comb_ema["t"].clamp_min(1e-6)
+            r_d = r_d / self._adv_comb_ema["d"].clamp_min(1e-6)
+        return r_t + r_d
 
     def _adv_raw(self, window, obs_rms):
         """{key: (B, T, D)} normalised window -> {key: (B*T, D)} states in the space the buffer keeps: raw states when

@@ -283,6 +283,11 @@ F_ARMS['f_fix_adv_gp10_noln_ab_score_function_lr2e-4'] = dict(
     F_ARMS['f_fix_adv_gp10_noln'], actor_grad_estimator='score_function',
     _shac=dict(actor_optim_kwargs=dict(lr=2e-4, betas=[0.7, 0.95])))
 F_ARMS['f_fix_adv_gp10_noln_ab_critic_off'] = dict(F_ARMS['f_fix_adv_gp10_noln'], critic_disabled=True)
+# writer R42 (2), Joao 2026-12-10: the combination, reward = transport (as f_fix_ot) + discriminator (as its own arm);
+# combn: each divided by its running mean first (the two scales differ by ~2x on Humanoid, ~3.6x on SNU Humanoid)
+for _d, _base in (('gp10', 'f_fix_adv_gp10_noln'), ('sn', 'f_fix_adv_sn')):
+    F_ARMS[f'f_fix_comb_{_d}'] = dict(F_ARMS[_base], adv_add_transport=True)
+    F_ARMS[f'f_fix_combn_{_d}'] = dict(F_ARMS[_base], adv_add_transport=True, adv_combine_norm='running_mean')
 # writer R41 (2): ablations of the learned arm, as the fixed reward's p7ablate rows (one setting each against
 # f_fix_adv_sn): score-function estimator (learner's lr, and the fixed reward's tuned 2e-4), no critic
 F_ARMS['f_fix_adv_sn_ab_score_function'] = dict(F_ARMS['f_fix_adv_sn'], actor_grad_estimator='score_function')
@@ -525,6 +530,13 @@ def arm_task_file(batch, task, arm):
         return anneal_task_file(batch, task, arm)
     if re.search(r'__n[0-9.]+lp$', arm):
         return derived_task_file(batch, task, arm, re.search(r'__n([0-9.]+)lp$', arm), lambda m: f'_noise{float(m.group(1)):g}_lp')
+    # writer R42 (3): structured corruption of the demonstrations (scripts/focus/make_derived_demos.py offset / corr /
+    # drop, seed 0): __off<scale> constant per-episode shift, __corr<sigma> AR(1) noise (tau 10), __drop<pct> dropped frames
+    for pat, tag in ((r'__off([0-9.]+)$', lambda m: f'_offset{float(m.group(1)):g}'),
+                     (r'__corr([0-9.]+)$', lambda m: f'_corr{float(m.group(1)):g}'),
+                     (r'__drop([0-9]+)$', lambda m: f'_drop{int(m.group(1))}')):
+        if re.search(pat, arm):
+            return derived_task_file(batch, task, arm, re.search(pat, arm), tag)
     if re.search(r'__st[0-9]+$', arm):
         return derived_task_file(batch, task, arm, re.search(r'__st([0-9]+)$', arm), lambda m: f'_stand{int(m.group(1))}')
     if re.search(r'__n[0-9.]+$', arm):
