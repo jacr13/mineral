@@ -25,7 +25,7 @@ sys.path.insert(0, HERE)
 import table  # noqa: E402
 
 MAIN = 'f_fix_ot__anneal'
-ADV_BATCHES = ['p8adv', 'p8advtune', 'p8advhard', 'p8adv2', 'p8advx', 'p8adv3', 'p8adv3x', 'p8adv4', 'p8adv4st']
+ADV_BATCHES = ['p8adv', 'p8advtune', 'p8advhard', 'p8adv2', 'p8advx', 'p8adv3', 'p8adv3x', 'p8adv4', 'p8adv4st', 'p8adv5', 'p8adv5x', 'p8adv5xst', 'p9gn', 'p9gnst']
 
 
 def snapshot(batch):
