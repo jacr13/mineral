@@ -38,25 +38,27 @@ def main():
     # (4) the main arm on p7ablate's seeds
     p7 = snapshot('p7ablate')
     p3 = snapshot('p3main')
-    for t in sorted({r['task'] for r in p7}):
-        seeds = sorted({int(r['seed']) for r in p7 if r['task'] == t})
-        latest = {}
-        for r in p3:
-            if r['task'] == t and r['arm'] == MAIN and int(r['seed']) in seeds:
-                latest[int(r['seed'])] = r
-        ok = [r for r in latest.values() if int(r['reached']) and int(r['deterministic']) and int(r['episodes']) == 128]
-        if len(ok) != len(seeds):
-            print(f'{t}: {len(ok)} of {len(seeds)} main-arm runs usable; cell skipped')
-            continue
-        v = np.array([table.score(r) for r in ok])
-        lo, hi = table.bootstrap_ci(v)
-        st = dict(mean=v.mean(), lo=lo, hi=hi, iqm=table.iqm(v), median=float(np.median(v)),
-                  fail=float((v < 0.5).mean()), n=len(ok), step=min(int(r['agent_steps']) for r in ok), min=float(v.min()))
-        for k in ('mean', 'lo', 'hi', 'iqm', 'median', 'fail', 'n', 'step', 'min'):
-            val = (f'{st[k]:.3f}' if k not in ('n', 'step', 'fail') else
-                   f'{st[k]}' if k == 'n' else f'{st[k] / 1e6:.1f}M' if k == 'step' else f'{st[k]:.0%}'.replace('%', '\\%'))
-            vals[f'p7ablate:{t}:{MAIN}:{k}'] = val
-        print(f'p7ablate main arm {t}: seeds {seeds} mean {st["mean"]:.3f}')
+    # writer R42 (also): the unreported normalisation variants (dnorm) as p7ablate rows too, from their p3main runs
+    for arm_ in (MAIN, 'f_fix_ab_dnorm__anneal', 'f_fix_ab_l2_exp_dnorm__anneal'):
+      for t in sorted({r['task'] for r in p7}):
+          seeds = sorted({int(r['seed']) for r in p7 if r['task'] == t})
+          latest = {}
+          for r in p3:
+              if r['task'] == t and r['arm'] == arm_ and int(r['seed']) in seeds:
+                  latest[int(r['seed'])] = r
+          ok = [r for r in latest.values() if int(r['reached']) and int(r['deterministic']) and int(r['episodes']) == 128]
+          if len(ok) != len(seeds):
+              print(f'{t} {arm_}: {len(ok)} of {len(seeds)} runs usable; cell skipped')
+              continue
+          v = np.array([table.score(r) for r in ok])
+          lo, hi = table.bootstrap_ci(v)
+          st = dict(mean=v.mean(), lo=lo, hi=hi, iqm=table.iqm(v), median=float(np.median(v)),
+                    fail=float((v < 0.5).mean()), n=len(ok), step=min(int(r['agent_steps']) for r in ok), min=float(v.min()))
+          for k in ('mean', 'lo', 'hi', 'iqm', 'median', 'fail', 'n', 'step', 'min'):
+              val = (f'{st[k]:.3f}' if k not in ('n', 'step', 'fail') else
+                     f'{st[k]}' if k == 'n' else f'{st[k] / 1e6:.1f}M' if k == 'step' else f'{st[k]:.0%}'.replace('%', '\\%'))
+              vals[f'p7ablate:{t}:{arm_}:{k}'] = val
+          print(f'p7ablate {arm_} {t}: seeds {seeds} mean {st["mean"]:.3f}')
     # (7) reference returns
     for t, r in table.REFERENCE.items():
         vals[f'ref:{t}:return'] = f'{r:.1f}'
