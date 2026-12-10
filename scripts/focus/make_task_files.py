@@ -44,6 +44,20 @@ POSITION_DIMS = {
     'hopper': [0, 1, 2, 3, 4],  # joint_q[1:]: height, pitch, 3 joints (5:11 = joint_qd)
     'cheetah': [0, 1, 2, 3, 4, 5, 6, 7],  # joint_q[1:]: height, pitch, 6 joints (8:17 = joint_qd)
     'ant': [0, 1, 2, 3, 4] + list(range(11, 19)) + [27, 28],  # height, rotation, 8 joints, up, heading
+    # writer R43 (1), fixed 10 Dec before any run: height, rotation quaternion, the 21 joint angles, up, heading (no
+    # velocities, no previous action); dflex/envs/humanoid.py obs = [height, quat 1:5, lin vel 5:8, ang vel 8:11,
+    # joint_q 11:32, joint_qd 32:53, up 53, heading 54, actions 55:76]
+    'humanoid': [0, 1, 2, 3, 4] + list(range(11, 32)) + [53, 54],
+}
+# writer R43 (1) "a subset of the body", fixed 10 Dec before any run: the root (position / orientation / velocity) and
+# the end effectors' joints (angle and velocity). Hopper: obs = joint_q[1:] (height, pitch, thigh, leg, foot) + joint_qd
+# (x vel, z vel, pitch vel, thigh, leg, foot): root 0, 1, 5, 6, 7 and foot 4, 10. Humanoid (humanoid.xml joint order:
+# abdomen z/y/x, right hip x/z/y, right knee, right ankle y/x, left hip x/z/y, left knee, left ankle y/x, right shoulder
+# 1/2, right elbow, left shoulder 1/2, left elbow; the model has no wrists, the elbows are the nearest): root 0..10, up
+# 53, heading 54; ankles q 18, 19, 24, 25 / qd 39, 40, 45, 46; elbows q 28, 31 / qd 49, 52.
+SUBSET_DIMS = {
+    'hopper': [0, 1, 4, 5, 6, 7, 10],
+    'humanoid': list(range(0, 11)) + [18, 19, 24, 25, 28, 31] + [39, 40, 45, 46, 49, 52] + [53, 54],
 }
 
 # The clean default: one setting per line, the same for every task and every variant.
@@ -283,6 +297,11 @@ F_ARMS['f_fix_adv_gp10_noln_ab_score_function_lr2e-4'] = dict(
     F_ARMS['f_fix_adv_gp10_noln'], actor_grad_estimator='score_function',
     _shac=dict(actor_optim_kwargs=dict(lr=2e-4, betas=[0.7, 0.95])))
 F_ARMS['f_fix_adv_gp10_noln_ab_critic_off'] = dict(F_ARMS['f_fix_adv_gp10_noln'], critic_disabled=True)
+# writer R43 (1), Joao 2026-12-10: incomplete states; the reward (cost / discriminator input) sees positions only or a
+# subset of the body, the policy and critic see everything
+for _b in ('f_fix_ot', 'f_fix_adv_sn', 'f_fix_adv_gp10_noln'):
+    F_ARMS[f'{_b}_pos'] = dict(F_ARMS[_b], _positions=True)
+    F_ARMS[f'{_b}_sub'] = dict(F_ARMS[_b], _subset=True)
 # writer R42 (2), Joao 2026-12-10: the combination, reward = transport (as f_fix_ot) + discriminator (as its own arm);
 # combn: each divided by its running mean first (the two scales differ by ~2x on Humanoid, ~3.6x on SNU Humanoid)
 for _d, _base in (('gp10', 'f_fix_adv_gp10_noln'), ('sn', 'f_fix_adv_sn')):
@@ -369,6 +388,8 @@ def task_file(batch, task, arm):
     shac_extra = change.pop('_shac', {})
     if change.pop('_positions', False):
         change['loss_feature_dims'] = POSITION_DIMS[task]
+    if change.pop('_subset', False):
+        change['loss_feature_dims'] = sorted(SUBSET_DIMS[task])
     focus.update(change)
     zo = ZO_AGENTS.get(agent_name)
     if zo:
