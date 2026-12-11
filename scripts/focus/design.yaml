@@ -546,3 +546,20 @@ p9combx:
     hopper: [f_fix_combn_sn_demos1__anneal, f_fix_combn_sn__anneal__noterm, f_fix_combn_sn__anneal__corr2, f_fix_combn_sn_pos__anneal]
     ant: [f_fix_combn_sn_demos1__anneal, f_fix_combn_sn__anneal__st45, f_fix_combn_sn__anneal__corr2, f_fix_combn_sn_pos__anneal]
     snu_humanoid: [f_fix_combn_sn__anneal__st45, f_fix_combn_sn__anneal__corr2, f_fix_combn_sn_pos__anneal]
+
+# writer R45 (3), Joao 2026-12-11: guards on the LayerNorm discriminator (control f_fix_adv_gp10__anneal, same seeds)
+p9guard:
+  seeds: reported
+  n_seeds: 5
+  tasks: [humanoid, snu_humanoid]
+  arms: [f_fix_adv_gp10_guardclip__anneal, f_fix_adv_gp10_guardnf__anneal]
+
+# writer R45 (1), Joao 2026-12-11: model-free control at scale (make_task_files.scale_task_file). Probe: step rate and
+# GPU memory on an RTX 3090 (10 min of training each, one seed); tuning: mpo vs amp PPO at N = 4096 on the tuning
+# seeds, budget T; main: the chosen PPO at N = 1024 / 4096, budget 4 T, seeds 100-500
+p9scaleprobe:
+  seeds: tuning
+  n_seeds: 1
+  tasks: [ant, humanoid, snu_humanoid]
+  arms: [sc_gp_mpo_n1024, sc_gp_mpo_n4096, sc_gp_amp_n1024, sc_gp_amp_n4096, sc_ot_mpo_n1024, sc_ot_mpo_n4096,
+         sc_ot_amp_n1024, sc_ot_amp_n4096]

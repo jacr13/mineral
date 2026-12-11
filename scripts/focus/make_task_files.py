@@ -311,6 +311,10 @@ for _d, _base in (('gp10', 'f_fix_adv_gp10_noln'), ('sn', 'f_fix_adv_sn')):
 # on positions only: both terms see POSITION_DIMS)
 F_ARMS['f_fix_combn_sn_demos1'] = dict(F_ARMS['f_fix_combn_sn'], _n_trajs=1)
 F_ARMS['f_fix_combn_sn_pos'] = dict(F_ARMS['f_fix_combn_sn'], _positions=True)
+# writer R45 (3), Joao 2026-12-11: is the LayerNorm finding a missing guard? gp10 with LayerNorm plus (a) D's inputs
+# clamped to +-10 after normalisation, (b) non-finite D outputs -> zero reward, non-finite D updates skipped
+F_ARMS['f_fix_adv_gp10_guardclip'] = dict(F_ARMS['f_fix_adv_gp10'], adv_guard_input_clip=10.0)
+F_ARMS['f_fix_adv_gp10_guardnf'] = dict(F_ARMS['f_fix_adv_gp10'], adv_guard_nonfinite=True)
 # writer R41 (2): ablations of the learned arm, as the fixed reward's p7ablate rows (one setting each against
 # f_fix_adv_sn): score-function estimator (learner's lr, and the fixed reward's tuned 2e-4), no critic
 F_ARMS['f_fix_adv_sn_ab_score_function'] = dict(F_ARMS['f_fix_adv_sn'], actor_grad_estimator='score_function')
@@ -570,6 +574,8 @@ def arm_task_file(batch, task, arm):
         return demos_task_file(batch, task, arm)
     if arm.endswith('__tm'):
         return tm_task_file(batch, task, arm)
+    if arm.startswith('sc_'):
+        return scale_task_file(batch, task, arm)
     return baseline_task_file(batch, task, arm) if arm.startswith('bl_') else task_file(batch, task, arm)
 
 
@@ -682,6 +688,70 @@ def demos_task_file(batch, task, arm):
     body = baseline_task_file(batch, task, base)
     if _set_n_trajs(body, int(n)) == 0:
         raise ValueError(f'{arm}: no demonstration block in the task file')
+    body['logdir'] = f'workdir/focus-{batch}-{task}-{arm}/$(date +%Y%m%d-%H%M%S.%2N)'
+    return body
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Writer R45 (1), Joao 2026-12-11: model-free control at scale. PPO with N parallel environments, trained for a
+# training-time budget on an RTX 3090 (protocol_max_train_seconds; evaluation excluded), a multiple of FOCUS's time T
+# (f_fix_ot__anneal's RTX 3090 hours at its budget, timematched.py). Arms sc_<reward>_<ppo>_n<N>:
+#   reward gp: the discriminator of f_fix_adv_gp10_noln (D(s, s'), MLP 128-128 SiLU, no LayerNorm, BCE + WGAN-GP x 10,
+#              Adam 3e-4, r = softplus(logit) clamped at 10, normalised states), trained each PPO iteration on that
+#              iteration's rollout (GAIfO / AMP loop), batch 4096, with as many D samples per rollout transition as the
+#              FOCUS arm (5 x 1024 per 64 x 32 transitions = 2.5);
+#   reward ot: the transport reward of f_fix_ot__anneal (f_zo_ppo's reward keys, identical), detached, on the rollout's
+#              horizon windows (FOCUSPPO);
+#   ppo mpo:   mineral's PPO as for the 64-environment baselines (horizon 32, lr 5e-4 with the KL-adaptive schedule,
+#              5 epochs), 4 minibatches per epoch;
+#   ppo amp:   the PPO of adversarial motion priors (IsaacGymEnvs HumanoidAMPPPO: horizon 16, fixed lr 5e-5, 6 epochs,
+#              2 minibatches per epoch (32768 at N = 4096), critic coefficient 5, bounds loss 10, gradient norm 1).
+# Both rewards use the GAIfO baseline's policy and critic networks of the task (tasks/gaifo/dflex_<task>.yaml) and an
+# environment without gradients (no_grad); everything else is the agent's default.
+SCALE_T_HOURS = {'hopper': 1.04, 'ant': 1.21, 'humanoid': 4.03, 'snu_humanoid': 3.82}  # timematched.md, RTX 3090
+SCALE_BUDGET = {'p9scaleprobe': ('seconds', 600), 'p9scaletune': ('T', 1.0), 'p9scale': ('T', 4.0)}
+SCALE_EVAL_EVERY = {}  # batch -> {task: steps}; set from the probe's step rates (0: final evaluation only)
+SCALE_PPO = {
+    'mpo': dict(horizon_len=32, _mb_per_epoch=4, mini_epochs=5),
+    'amp': dict(horizon_len=16, _mb_per_epoch=2, mini_epochs=6, optim_kwargs=dict(lr=5e-5, eps=1e-5),
+                lr_schedule='fixed', critic_coef=5, bounds_loss_coef=10.0, max_grad_norm=1.0),
+}
+
+
+def scale_task_file(batch, task, arm):
+    m = re.fullmatch(r'sc_(gp|ot)_(mpo|amp)_n(\d+)', arm)
+    if not m:
+        raise ValueError(f'{arm}: expected sc_<gp|ot>_<mpo|amp>_n<N>')
+    rew, ppo_name, n = m.group(1), m.group(2), int(m.group(3))
+    net = yaml.safe_load(open(os.path.join('tasks', 'gaifo', f'dflex_{task}.yaml')))['agent']['network']
+    if rew == 'ot':  # FOCUSPPO's config has FOCUS's policy head (ELU, fixed sigma): take PPO's, as the gp arm has
+        net['actor_critic_kwargs'].update(
+            separate_value_mlp=True, fixed_sigma=False,
+            actor_dist_kwargs=dict(dist_type='dreamerv3_normal', minstd=0.1, maxstd=1.0))
+        net['actor_critic_kwargs']['mlp_kwargs'].update(norm_type='LayerNorm', act_type='SiLU')
+    if rew == 'gp':
+        body = baseline_task_file(batch, task, 'bl_gaifo_gp10')
+        ag = body['agent']
+        ag['il']['discriminator'] = dict(mlp_kwargs=dict(units=[128, 128], norm_type=None, act_type='SiLU'),
+                                         lr=3e-4, grad_penalty=10.0, batch_size=4096)
+        ag['il']['+reward_clip'] = 10.0
+    else:
+        body = task_file(batch, task, 'f_zo_ppo')
+        ag = body['agent']
+        ag.update(RESUME)
+        body['task']['env']['no_grad'] = True
+    ag['network'] = net
+    ppo = {k: v for k, v in SCALE_PPO[ppo_name].items() if not k.startswith('_')}
+    ppo['minibatch_size'] = n * ppo['horizon_len'] // SCALE_PPO[ppo_name]['_mb_per_epoch']
+    ppo['max_agent_steps'] = 100_000_000_000  # the training-time budget ends the run
+    ag['ppo'] = ppo
+    if rew == 'gp':
+        ag['il']['discriminator']['iters'] = -(-int(2.5 * n * ppo['horizon_len']) // 4096)
+    kind, x = SCALE_BUDGET[batch]
+    ag['+protocol_max_train_seconds'] = int(x if kind == 'seconds' else x * SCALE_T_HOURS[task] * 3600)
+    ag['eval_every_steps'] = int(SCALE_EVAL_EVERY.get(batch, {}).get(task, 0))
+    body['task']['env'].pop('numEnvs', None)
+    body['num_envs'] = n
     body['logdir'] = f'workdir/focus-{batch}-{task}-{arm}/$(date +%Y%m%d-%H%M%S.%2N)'
     return body
 

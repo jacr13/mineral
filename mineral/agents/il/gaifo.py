@@ -40,6 +40,9 @@ class GAIfO(PPO):
         self.grad_pen = float(dcfg.get('grad_penalty', 0.0))
         self.reward_kind = il.get('reward', 'gail')
         self.reward_scale = float(il.get('reward_scale', 1.0))
+        # writer R45 (1): optional clamp of the per-step reward to [-clip, clip] (FOCUS's adv_reward_clip); null: none
+        rc = il.get('reward_clip', None)
+        self.reward_clip = None if rc in (None, 'null', 0) else float(rc)
 
         # true successor s' of every rollout step (the env's pre-reset observation at done steps)
         self.next_obs_buf = {k: torch.zeros_like(v, device=self.device) for k, v in self.storage.storage_dict['obses'].items()}
@@ -98,7 +101,10 @@ class GAIfO(PPO):
     @torch.no_grad()
     def imitation_reward(self, obs, actions, next_obs):
         logits = self.discriminator(self._norm(obs), self._second(actions, next_obs))
-        return self.reward_scale * adversarial_reward(logits, self.reward_kind)
+        r = adversarial_reward(logits, self.reward_kind)
+        if self.reward_clip is not None:
+            r = r.clamp(-self.reward_clip, self.reward_clip)
+        return self.reward_scale * r
 
     # ---- rollout ----
     @torch.no_grad()

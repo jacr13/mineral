@@ -124,6 +124,13 @@ class DetachedOTRewardMixin:
         self.loss_fn.requires_grad_(False)
         self._last_ot_reward_stats = {}
 
+    def _shape_rewards(self, rewards):
+        """FOCUS._build_pseudo_rewards ends with FOCUS._shape_rewards (normalisation, reward shaper, critic_reward_scale)
+        since e850cfe; the same post-processing here, with this agent's own reward shaper (as before that refactor)."""
+        from .focus import FOCUS
+
+        return FOCUS._shape_rewards(self, rewards)
+
     def _snapshot_ot_normalizer(self):
         return deepcopy(self.obs_rms) if self.obs_rms is not None else None
 

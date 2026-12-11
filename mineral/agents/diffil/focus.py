@@ -269,6 +269,12 @@ class FOCUS(SHAC):
         if self.adv_reward not in ("gail", "airl"):
             raise ValueError(f"Invalid adv_reward: {self.adv_reward}")
         self.adv_reward_clip = float(cfg.get("adv_reward_clip", 10.0))
+        # writer R45 (3), guards against exploding simulator states (both off by default):
+        # - adv_guard_input_clip > 0: D's inputs (normalised features of s, s') clamped to +-clip, in training and scoring;
+        # - adv_guard_nonfinite: a step whose D output is non-finite gets reward 0 (its input is replaced by a detached
+        #   zero, so nothing non-finite enters the graph), and a D update whose loss or gradient is non-finite is skipped
+        self.adv_guard_input_clip = float(cfg.get("adv_guard_input_clip", 0.0) or 0.0)
+        self.adv_guard_nonfinite = bool(cfg.get("adv_guard_nonfinite", False))
         # expert transitions (s_t, s_{t+1}) of the demonstrations: steps up to and including each episode's first done,
         # finite rows only (observations only)
         obs, next_obs, done = self.demos["obs"], self.demos["next_obs"], self.demos["done"].bool()
@@ -904,6 +910,11 @@ class FOCUS(SHAC):
             e_next = self._adv_normalize(self._adv_exp_next, obs_rms)
             x_exp = torch.cat([self._adv_features({k: v[:, None] for k, v in e_prev.items()})[:, 0],
                                self._adv_features({k: v[:, None] for k, v in e_next.items()})[:, 0]], dim=-1)
+        if self.adv_guard_input_clip > 0:
+            c = self.adv_guard_input_clip
+            with torch.no_grad():
+                clip_frac = (x_agent.detach().abs() > c).float().mean()
+            x_agent, x_exp = x_agent.clamp(-c, c), x_exp.clamp(-c, c)
 
         self.timer.start("train/compute_actor_loss/disc_update")
         x_replay = self._adv_replay_sample(obs_rms) if self.adv_replay_size > 0 else None
@@ -913,9 +924,20 @@ class FOCUS(SHAC):
             info["adv_replay_count"] = torch.tensor(float(self._adv_buf_count))
         self.timer.end("train/compute_actor_loss/disc_update")
 
+        bad = None
+        if self.adv_guard_nonfinite:
+            with torch.no_grad():
+                bad = ~torch.isfinite(self.adv_disc.logits_from_features(x_agent.detach()))  # [B, T]
+            if bad.any():
+                x_agent = torch.where(bad[..., None], torch.zeros_like(x_agent).detach(), x_agent)
         logits = self.adv_disc.logits_from_features(x_agent)  # [B, T]; D's parameters are frozen here
         raw = adversarial_reward(logits, self.adv_reward)
         rewards = raw.clamp(-self.adv_reward_clip, self.adv_reward_clip)
+        if bad is not None:
+            rewards = torch.where(bad | ~torch.isfinite(rewards), torch.zeros_like(rewards), rewards)
+            info["adv_guard_nonfinite_steps"] = bad.float().sum()
+        if self.adv_guard_input_clip > 0:
+            info["adv_guard_input_clip_frac"] = clip_frac
         with torch.no_grad():
             info["adv_logit_agent_mean"] = logits.mean()
             info["adv_D_agent_mean"] = torch.sigmoid(logits).mean()
@@ -1064,6 +1086,15 @@ class FOCUS(SHAC):
                 m["grad_penalty"] = gp.detach()
             self.adv_disc_optim.zero_grad()
             loss.backward()
+            if self.adv_guard_nonfinite:
+                ok = bool(torch.isfinite(loss)) and all(
+                    bool(torch.isfinite(q.grad).all()) for q in disc.parameters() if q.grad is not None)
+                m["skipped"] = torch.tensor(0.0 if ok else 1.0, device=loss.device)
+                if not ok:
+                    self.adv_disc_optim.zero_grad()
+                    m["loss"] = loss.detach()
+                    logs.append(m)
+                    continue
             self.adv_disc_optim.step()
             m["loss"] = loss.detach()
             logs.append(m)
