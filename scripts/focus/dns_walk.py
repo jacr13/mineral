@@ -113,19 +113,26 @@ def rollout(a):
                     break
         Q, QD, L, R = np.stack(qs), np.stack(qds), np.stack(lces), np.stack(rews)
         rec.update({f"{mode}_q": Q, f"{mode}_qd": QD, f"{mode}_lce": L, f"{mode}_rew": R, f"{mode}_alive": alive})
-        ret = R.sum(0)
-        speed = [(Q[k, i, 0] - Q[k // 2, i, 0]) / ((k - k // 2) * DT) for i, k in enumerate(alive) if k >= 200]
-        J = list(range(7, Q.shape[2]))  # joint coordinates (root position and orientation left out)
-        per = [ac_period(Q[1:k + 1, i][:, J]) for i, k in enumerate(alive) if k >= 400]
-        summ[mode] = dict(return_mean=float(ret.mean()), return_std=float(ret.std()), alive_mean=float(alive.mean()),
-                          full_frac=float((alive >= env.episode_length).mean()),
-                          speed_2nd_half=float(np.mean(speed)) if speed else float("nan"),
-                          period=float(np.nanmedian(per)) if per and np.isfinite(per).any() else float("nan"),
-                          period_frac=float(np.isfinite(per).mean()) if per else 0.0)
+        rec[f"{mode}_alive"] = alive
+        summ[mode] = summarize(Q, R, alive, int(env.episode_length))
         print(f"[dns_walk] {mode}: {json.dumps(summ[mode])}", flush=True)
     np.savez_compressed(out / "walk_rollouts.npz", nq=env.nq, episode_length=int(env.episode_length), **rec)
     (out / "walk_rollouts.json").write_text(json.dumps(dict(ckpt=str(a.ckpt), n=n, **summ), indent=2))
     print(f"[dns_walk] wrote {out / 'walk_rollouts.npz'}", flush=True)
+
+
+def summarize(Q, R, alive, T):
+    """Returns, survival, forward speed over the second half (root x, m/s) and gait period. The state recorded after an
+    episode's last step (index alive) is the env's reset state, not the episode's: states 0 .. alive - 1 are used."""
+    ret = R.sum(0)
+    speed = [(Q[k - 1, i, 0] - Q[k // 2, i, 0]) / ((k - 1 - k // 2) * DT) for i, k in enumerate(alive) if k >= 200]
+    J = list(range(7, Q.shape[2]))  # joint coordinates (root position and orientation left out)
+    per = [ac_period(Q[1:k, i][:, J]) for i, k in enumerate(alive) if k >= 400]
+    return dict(return_mean=float(ret.mean()), return_std=float(ret.std()), alive_mean=float(alive.mean()),
+                full_frac=float((alive >= T).mean()),
+                speed_2nd_half=float(np.mean(speed)) if speed else float("nan"),
+                period=float(np.nanmedian(per)) if per and np.isfinite(per).any() else float("nan"),
+                period_frac=float(np.isfinite(per).mean()) if per else 0.0)
 
 
 def demos(a):
@@ -138,6 +145,9 @@ def demos(a):
         key = lambda m: ((z[f"{m}_alive"] >= T).mean(), z[f"{m}_rew"].sum(0).mean())  # noqa: E731
         pick = max(("det", "sto"), key=key)
     Q, QD, L, R, alive = (z[f"{pick}_{k}"] for k in ("q", "qd", "lce", "rew", "alive"))
+    # the state recorded after an episode's last step is the env's reset state: an episode of k steps keeps its states
+    # 0 .. k - 1, i.e. k - 1 transitions (and the rewards of its first k - 1 steps)
+    alive = alive - 1
     n = Q.shape[1]
     X = np.concatenate([Q[:, :, 2:], QD, L], axis=2)  # [T + 1, n, D]: the imitation env's observation
     S = torch.zeros(n, T + 1, X.shape[2])
@@ -157,7 +167,7 @@ def demos(a):
     torch.save(d, out)
     ret = rew.sum(1)
     print(f"[dns_walk] demos from the {pick} rollouts: {n} episodes, obs {X.shape[2]} (q[2:] {Q.shape[2] - 2}, qd "
-          f"{QD.shape[2]}, l_ce {L.shape[2]}), lengths mean {float(alive.mean()):.0f}, full {(alive >= T).mean():.2f}, "
+          f"{QD.shape[2]}, l_ce {L.shape[2]}), lengths mean {float(alive.mean()):.0f}, full {(alive + 1 >= T).mean():.2f}, "
           f"return {float(ret.mean()):.1f} (first 8: {float(ret[:8].mean()):.1f}) -> {out}", flush=True)
     print(f"loss_feature_dims (q, qd): [0..{Q.shape[2] - 2 + QD.shape[2] - 1}]", flush=True)
 

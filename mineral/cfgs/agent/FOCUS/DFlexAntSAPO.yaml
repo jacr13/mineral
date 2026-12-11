@@ -95,5 +95,6 @@ focus:
   adv_reward: gail # gail: -log(1 - D) >= 0; airl: the logit (signed)
   adv_reward_clip: 10.0 # rewards clamped to [-clip, clip]
   adv_disc_spectral_norm: false # spectral normalisation of D's linear layers (LayerNorm dropped then)
+  adv_disc_layernorm: null # LayerNorm in D: null = without spectral norm only; true / false force it
   adv_replay_size: 0 # > 0: FIFO buffer of past agent transitions, half of D's agent negatives (AMP)
   adv_disc_lr_schedule: constant # constant | linear (follows the actor's linear schedule)

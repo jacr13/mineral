@@ -212,7 +212,11 @@ class FOCUS(SHAC):
         #   current statistics when used). The policy never sees the buffer; its update stays on-policy.
         # - adv_disc_lr_schedule "linear": D's learning rate follows the actor's linear schedule (same ratio to its start).
         self.adv_disc_sn = bool(cfg.get("adv_disc_spectral_norm", False))
-        norm_type = None if self.adv_disc_sn else "LayerNorm"
+        # adv_disc_layernorm (writer R41 (1), ported for R45 (2)): LayerNorm after D's hidden layers, independent of spectral
+        # normalisation; null keeps each setting's default (LayerNorm without spectral norm, none with it)
+        ln = cfg.get("adv_disc_layernorm", None)
+        self.adv_disc_ln = (not self.adv_disc_sn) if ln is None else bool(ln)
+        norm_type = "LayerNorm" if self.adv_disc_ln else None
         # the GAIfO baseline's discriminator (cfgs/agent/GAIfO/DFlex.yaml): MLP 128-128, LayerNorm, SiLU, on [s, s']
         self.adv_disc = TransitionDiscriminator(
             {"obs": (obs_dim,)}, use_actions=False,
