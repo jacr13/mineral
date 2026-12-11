@@ -47,7 +47,7 @@ HARD = ['ant', 'humanoid', 'snu_humanoid']
 BASELINES = ['bl_gaifo_tuned', 'bl_maad_tuned', 'bl_dac', 'bl_opolo', 'bl_pwil_tuned', 'bl_lwail', 'bl_oops_tuned',
              'bl_ild_tuned', 'bl_diffmimic', 'bl_bco', 'bl_gail_tuned', 'bl_bc']
 NB = 10_000
-MIN_N = {'mainablation5': 5, 'advfirstorder': 5, 'noisecost': 5, 'advfollowup': 5, 'advhardnoise': 5, 'advsnstand': 5, 'advgnstand': 5, 'advgnvssnstand': 5, 'dnormab': 5, 'advsnab': 5, 'advgnab': 5}  # paired seeds a cell needs (10 otherwise)
+MIN_N = {'mainablation5': 5, 'advfirstorder': 5, 'noisecost': 5, 'advfollowup': 5, 'advhardnoise': 5, 'advsnstand': 5, 'advgnstand': 5, 'advgnvssnstand': 5, 'dnormab': 5, 'advsnab': 5, 'advgnab': 5, 'coupmap': 5, 'incvsfull': 5, 'incdisc': 5}  # paired seeds a cell needs (10 otherwise)
 
 
 def load(batch):
@@ -244,6 +244,26 @@ def main():
         ab = load(bname)
         for (t, arm) in sorted(ab):
             comps.append((set_, t, arm, ctrl, ab.get((t, arm)), ctrl_data.get((t, ctrl))))
+
+    # writer R43 (2): the couplings under two conditions of the map (p9coup, seeds 100-500) against the transport
+    # coupling under the same condition (p3main's __noterm / __st45 cells, same seeds)
+    if os.path.exists(os.path.join(table.DATA, 'snapshot_p9coup.tsv')):
+        coup = load('p9coup')
+        for (t, arm) in sorted(coup):
+            suf = arm[arm.index('__anneal') + len('__anneal'):]
+            comps.append(('coupmap', t, arm, M + suf, coup.get((t, arm)), main_.get((t, M + suf))))
+    # writer R43 (1): incomplete states (p9inc, seeds 100-500): each condition against the same reward on the full
+    # state (incvsfull), each discriminator against the transport reward under the same condition (incdisc)
+    if os.path.exists(os.path.join(table.DATA, 'snapshot_p9inc.tsv')):
+        inc = load('p9inc')
+        full = {'f_fix_ot': (M, main_), 'f_fix_adv_sn': ('f_fix_adv_sn__anneal', sn), G: (G + '__anneal', gn)}
+        for (t, arm) in sorted(inc):
+            base, cond = arm[:-len('__anneal')].rsplit('_', 1)
+            ref, data = full[base]
+            comps.append(('incvsfull', t, arm, ref, inc.get((t, arm)), data.get((t, ref))))
+            if base != 'f_fix_ot':
+                comps.append(('incdisc', t, arm, f'f_fix_ot_{cond}__anneal', inc.get((t, arm)),
+                              inc.get((t, f'f_fix_ot_{cond}__anneal'))))
 
     # writer R42 (also): the normalisation variants (cost inputs normalised by the demonstrations' fixed mean / std)
     # against the main arm on the same five seeds
