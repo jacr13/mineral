@@ -77,7 +77,8 @@ def _apply_settings(task_toml, refs, out_dir, overrides):
     task = Task.load(task_toml).with_settings(**{k: str(v) for k, v in overrides.items()})
     out_dir = pathlib.Path(out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
-    settings, _ = task.resolved(out=out_dir, refs=str(pathlib.Path(refs).resolve()), case=None, init=None)
+    refs = None if refs is None else str(pathlib.Path(refs).resolve())  # walking tasks take no clip
+    settings, _ = task.resolved(out=out_dir, refs=refs, case=None, init=None)
     SETTINGS.update(settings)
     engine_options.set(**{k: v for k, v in settings.items() if k in engine_options.ENGINE_OPTIONS})
     _STATE["settings"] = settings
@@ -125,6 +126,8 @@ def make_envs(config):
         env_cfg.pop(k, None)
     horizon = int(env_cfg.pop("horizon"))
     task_toml = env_cfg.pop("task_file")
+    if bool(env_cfg.pop("walk", False)):
+        return _make_walk_env(config, env_cfg, num_envs, horizon, task_toml)
     refs = env_cfg.pop("refs")
     reset = env_cfg.pop("reset", "start")
     eval_reset = env_cfg.pop("eval_reset", None)  # the protocol evaluation's reset (e.g. start, while training uses rsi)
@@ -188,6 +191,66 @@ def make_envs(config):
         f"{', time obs' if time_obs else ''}",
         flush=True,
     )
+    obs = env.reset()
+    assert obs.shape == (num_envs, env.num_obs), tuple(obs.shape)
+    return env
+
+
+# Walking (writer R45 (2)): the release's reference-free walking task (DN_TASKWALK, M290C body) as an imitation task. The
+# imitators get no command and no mirror frame: DN_MIRROR_SYM off (the expert's canonical frame is a policy device), the
+# commanded speed (fixed, TASKWALK_V_FIXED) dropped from the observation. Episodes start from the task's own starts
+# (pose3_scone: SCONE's gait start, its mirror, a standing keyframe; not motion capture), end at a fall (the task's test)
+# or after DN_EPISODE steps. The env's reward (the walking task reward) is only the evaluation metric.
+WALK_IMITATION_OVERRIDES = {"DN_MIRROR_SYM": "0"}
+
+
+def _make_walk_env(config, env_cfg, num_envs, horizon, task_toml):
+    env_cfg.pop("refs", None)
+    overrides = {**WALK_IMITATION_OVERRIDES, **{k: str(v) for k, v in (env_cfg.pop("settings", None) or {}).items()}}
+    keep_command = bool(env_cfg.pop("keep_command", False))  # the expert's own observation (rollouts only)
+    for k in ("reset", "eval_reset", "time_obs"):
+        assert env_cfg.pop(k, None) in (None, "start", False), f"task.env.{k} is not used by the walking task"
+    assert not env_cfg, f"unknown task.env keys {sorted(env_cfg)}"
+
+    from diffneusim_experiments._paths import LEARN_ROOT
+
+    out_dir = pathlib.Path(config.get("logdir", "workdir")) / "diffneusim"
+    settings = _apply_settings(str(pathlib.Path(task_toml).resolve()), None, out_dir, overrides)
+    assert settings.get("DN_TASKWALK") == "1", "task_file must be a walking task (DN_TASKWALK=1)"
+
+    from diffneusim_experiments.env import env14
+    from diffneusim_experiments.rl.gpu_fullbody_vec_env import GpuFullBodyVecEnv
+
+    with _cwd(LEARN_ROOT):
+        env = GpuFullBodyVecEnv(
+            num_envs=num_envs,
+            device="cuda",
+            episode_length=int(settings.get("DN_EPISODE", "1000")),
+            seed=int(config.seed),
+            stochastic_init=True,
+            control_hz=float(settings.get("DN_CONTROL_HZ", "100")),
+            substeps=int(settings.get("DN_SUBSTEPS", "5")),
+        )
+        assert env.taskwalk is not None and not env.imitation
+        assert env.mirror is None or keep_command, "the imitation observation has no mirror frame"
+        if horizon > 0:  # horizon 0: the caller installs the engine (after building the release's algorithm, as its scorer)
+            e14 = env14.install_from_env(env, horizon)
+            assert e14 is not None, "E0_ENGINE14=1 (the release's engine) is required"
+    base_obs = (env.nq - 2) + env.nv + env.nm
+    assert not getattr(env, "_tw_heading_on", False)
+    assert env.num_obs == base_obs + 1, (env.num_obs, base_obs, "expected [q[2:], qd, l_ce, v_tgt]")
+    if not keep_command:
+        obs_fn = env._obs
+        env._obs = lambda: obs_fn()[:, :base_obs]
+        env.num_obs = base_obs
+    env.num_q_obs, env.num_qd_obs = env.nq - 2, env.nv
+    env.max_episode_length = env.episode_length
+    env.observation_space = _box((env.num_obs,), -np.inf, np.inf)
+    env.action_space = _box((env.num_actions,), -1.0, 1.0)
+    env.env_name = "walk"
+    print(f"[diffneusim] walking: {num_envs} worlds, H {horizon}, obs {env.num_obs} (q {env.nq - 2}, qd {env.nv}, "
+          f"l_ce {env.nm}{', v_tgt' if keep_command else ''}), actions {env.num_actions}, episode {env.episode_length} steps at "
+          f"{1.0 / (env.SUBSTEPS * env.dt):.0f} Hz", flush=True)
     obs = env.reset()
     assert obs.shape == (num_envs, env.num_obs), tuple(obs.shape)
     return env
