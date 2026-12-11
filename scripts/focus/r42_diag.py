@@ -50,6 +50,15 @@ PART_A = {'transport': 'f_fix_ot__anneal__noterm', 'sn': 'f_fix_adv_sn__anneal__
 PART_B = {'transport': 'f_fix_ot__anneal__n2', 'transport_l2': 'f_fix_ab_cost_l2__anneal__n2',
           'sn': 'f_fix_adv_sn__anneal__n2', 'gp': 'f_fix_adv_gp10_noln__anneal__n2'}
 ALIVE = 'f_fix_ab_alive__anneal'
+# writer R44 (2): the normalised transport + SN sum (p9combx, seeds 100-500), scored as trained (comb: r_t / m_t + r_d / m_d,
+# the run's final running means m from its log) and by each term alone (comb_t: its transport reward, comb_d: its
+# discriminator's reward, both shaped as in training, before the division)
+COMB = {'a': 'f_fix_combn_sn__anneal__noterm', 'b': 'f_fix_combn_sn__anneal__n2'}
+REWARDS = None  # --rewards: restrict to these reward names (e.g. comb)
+
+
+def comb_parts(rname):
+    return [('comb', None), ('comb_t', 't'), ('comb_d', 'd')] if rname == 'comb' else [(rname, None)]
 TASKS = None
 
 
@@ -91,7 +100,29 @@ class Reward:
         dpath = str(demos.path) if demos is not None else str(self.cfg.agent.demos.path)
         self.demo_path = demo_file(os.path.basename(dpath))
         self.adv = self.fc.get('imitation_loss_type') == 'adversarial'
+        self.comb = self.adv and bool(self.fc.get('adv_add_transport', False))
         self.rms = None
+        if self.comb:
+            assert self.fc.get('adv_combine_norm') == 'running_mean', self.fc.get('adv_combine_norm')
+            self.m_t, self.m_d = self._final_scalars(['train_stats/adv_comb_ema_transport', 'train_stats/adv_comb_ema_disc'])
+
+    def _final_scalars(self, tags):
+        from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
+
+        files = sorted(glob.glob(os.path.join(self.logdir, '**', 'events.out.tfevents*'), recursive=True))
+        assert files, f'no event file in {self.logdir}'
+        last = {}
+        for f in files:  # a resumed run writes several files: the last value over all of them
+            e = EventAccumulator(f, size_guidance={'scalars': 0})
+            e.Reload()
+            for tg in tags:
+                if tg in e.Tags()['scalars']:
+                    ev = e.Scalars(tg)[-1]
+                    if tg not in last or ev.step >= last[tg][0]:
+                        last[tg] = (ev.step, ev.value)
+        missing = [tg for tg in tags if tg not in last]
+        assert not missing, f'{missing} not logged in {self.logdir}'
+        return [float(last[tg][1]) for tg in tags]
 
     def setup(self, env):
         from omegaconf import OmegaConf
@@ -121,7 +152,7 @@ class Reward:
             self.D.eval()
             self.clip = float(self.fc.get('adv_reward_clip', 10.0))
             assert self.fc.get('adv_reward', 'gail') == 'gail'
-        else:
+        if not self.adv or self.comb:
             self.score = self._transport_scorer()
             self.bank = self.norm(torch.stack([s[:-1] for s in load_demos(self.demo_path, 0, 8)]))
 
@@ -136,7 +167,7 @@ class Reward:
         fc = self.fc
         assert fc.get('loss_mlp_features_dim') is None and fc.get('loss_feature_dims') is None
         assert fc.get('input_type', 'state') == 'state' and self.cfg.agent.network.get('encoder') is None
-        lt = fc.get('imitation_loss_type', 'ot')
+        lt = fc.get('adv_transport_loss_type', 'ot') if self.comb else fc.get('imitation_loss_type', 'ot')
         assert int(self.cfg.agent.shac.horizon_len) == T
         loss_fn = build_focus_loss(dict(fc, imitation_loss_type=lt), T, self.d, 'cpu')
         shell = SimpleNamespace(
@@ -166,22 +197,30 @@ class Reward:
         return self.rms['obs'].normalize(x) if self.rms is not None else x
 
     @torch.no_grad()
-    def per_step(self, seq):
+    def per_step(self, seq, part=None):
         """seq [L + 1, d] raw states s_0 .. s_L -> rewards of the steps 1 .. L (r_t scores s_t, from s_(t-1) for D),
-        nan where a step is not scored (transport: the tail shorter than a window)."""
+        nan where a step is not scored (transport: the tail shorter than a window). A combined run: part None the
+        reward as trained (r_t / m_t + r_d / m_d), 't' / 'd' one term alone."""
         x = self.norm(seq.float())
         L = x.shape[0] - 1
-        out = torch.full((L,), float('nan'))
+        r_d = r_t = None
         if self.adv:
             logits = self.D.logits_from_features(torch.cat([x[:-1], x[1:]], -1))
             r = torch.nn.functional.softplus(logits).clamp(-self.clip, self.clip)
-            out[:] = self.shaper(r[None])[0] * self.scale
-        else:
+            r_d = self.shaper(r[None])[0] * self.scale
+        if not self.adv or self.comb:
+            r_t = torch.full((L,), float('nan'))
             nw = L // T
             if nw:
                 w = x[1:1 + nw * T].reshape(nw, T, -1)
-                out[:nw * T] = self.score(w, self.bank).reshape(-1).float()
-        return out
+                r_t[:nw * T] = self.score(w, self.bank).reshape(-1).float()
+        if not self.comb:
+            return (r_d if self.adv else r_t).float()
+        if part == 't':
+            return r_t
+        if part == 'd':
+            return r_d.float()
+        return (r_t / max(self.m_t, 1e-6) + r_d / max(self.m_d, 1e-6)).float()
 
 
 def env_for(run_cfg, n, seed, noterm):
@@ -237,7 +276,9 @@ def part_a(ids, seeds, n_eps, rows):
 
     for task in [t for t in ('humanoid', 'snu_humanoid') if TASKS is None or t in TASKS]:
         probe = None
-        for rname, arm in PART_A.items():
+        for rname, arm in {**PART_A, 'comb': COMB['a']}.items():
+            if REWARDS is not None and rname not in REWARDS:
+                continue
             for seed in seeds:
                 R = Reward(ids[(task, arm, seed)])
                 env = env_for(R.cfg, n_eps, int(R.cfg.seed) + 12345, noterm=True)
@@ -257,19 +298,20 @@ def part_a(ids, seeds, n_eps, rows):
                                      value=speed))
                 act, _ = load_policy(R.logdir, env, 'cpu')
                 X, fallen, _ = rollout(env, act, 1000, noterm=True)
-                rf, ru = [], []
-                for e in range(X.shape[0]):
-                    r = R.per_step(X[e])
-                    ok = torch.isfinite(r)
-                    rf += r[ok & fallen[e]].tolist()
-                    ru += r[ok & ~fallen[e]].tolist()
-                r_exp = torch.cat([R.per_step(s) for s in probe['expert']])
-                r_still = torch.cat([R.per_step(s) for s in probe['still']])
-                q = dict(fallen_frac=float(fallen.float().mean()), r_fallen=mean(rf), r_upright=mean(ru),
-                         probe_r_expert=mean(r_exp.tolist()), probe_r_still=mean(r_still.tolist()))
-                for k, v in q.items():
-                    rows.append(dict(part='a', task=task, reward=rname, seed=seed, quantity=k, value=v))
-                print(f'(a) {task} {rname} s{seed}: ' + ', '.join(f'{k} {v:.3f}' for k, v in q.items()), flush=True)
+                for name, part in comb_parts(rname):
+                    rf, ru = [], []
+                    for e in range(X.shape[0]):
+                        r = R.per_step(X[e], part)
+                        ok = torch.isfinite(r)
+                        rf += r[ok & fallen[e]].tolist()
+                        ru += r[ok & ~fallen[e]].tolist()
+                    r_exp = torch.cat([R.per_step(s, part) for s in probe['expert']])
+                    r_still = torch.cat([R.per_step(s, part) for s in probe['still']])
+                    q = dict(fallen_frac=float(fallen.float().mean()), r_fallen=mean(rf), r_upright=mean(ru),
+                             probe_r_expert=mean(r_exp.tolist()), probe_r_still=mean(r_still.tolist()))
+                    for k, v in q.items():
+                        rows.append(dict(part='a', task=task, reward=name, seed=seed, quantity=k, value=v))
+                    print(f'(a) {task} {name} s{seed}: ' + ', '.join(f'{k} {v:.3f}' for k, v in q.items()), flush=True)
 
 
 def part_b(ids, seeds, n_eps, rows):
@@ -286,18 +328,21 @@ def part_b(ids, seeds, n_eps, rows):
                              value=float(lens.float().mean())))
             rows.append(dict(part='b', task=task, reward='alive', seed=seed, quantity='alive_fwd_speed',
                              value=mean([float(s[:, 5].mean()) for s in stand])))
-            for rname, arm in PART_B.items():
+            for rname, arm in {**PART_B, 'comb': COMB['b']}.items():
+                if REWARDS is not None and rname not in REWARDS:
+                    continue
                 R = Reward(ids[(task, arm, seed)])
                 env = env_for(R.cfg, 1, 0, noterm=False)
                 R.setup(env)
                 clean = load_demos(demo_file(os.path.basename(R.demo_path).split('_noise')[0] + '.pt'), 8, 64)
                 noisy = load_demos(R.demo_path, 0, 8)
-                q = dict(r_clean_expert=mean(torch.cat([R.per_step(s) for s in clean]).tolist()),
-                         r_standing=mean(torch.cat([R.per_step(s) for s in stand]).tolist()),
-                         r_noisy_demos=mean(torch.cat([R.per_step(s) for s in noisy]).tolist()))
-                for k, v in q.items():
-                    rows.append(dict(part='b', task=task, reward=rname, seed=seed, quantity=k, value=v))
-                print(f'(b) {task} {rname} s{seed}: ' + ', '.join(f'{k} {v:.3f}' for k, v in q.items()), flush=True)
+                for name, part in comb_parts(rname):
+                    q = dict(r_clean_expert=mean(torch.cat([R.per_step(s, part) for s in clean]).tolist()),
+                             r_standing=mean(torch.cat([R.per_step(s, part) for s in stand]).tolist()),
+                             r_noisy_demos=mean(torch.cat([R.per_step(s, part) for s in noisy]).tolist()))
+                    for k, v in q.items():
+                        rows.append(dict(part='b', task=task, reward=name, seed=seed, quantity=k, value=v))
+                    print(f'(b) {task} {name} s{seed}: ' + ', '.join(f'{k} {v:.3f}' for k, v in q.items()), flush=True)
 
 
 def summarize(paths):
@@ -323,7 +368,7 @@ def summarize(paths):
           '|:-|:-|-:|-:|-:|-:|-:|-:|']
     g = lambda *k: np.nanmean(agg.get(k, [float('nan')]))  # noqa: E731
     for t in ('humanoid', 'snu_humanoid'):
-        for rw in ('transport', 'sn', 'gp'):
+        for rw in ('transport', 'sn', 'gp', 'comb', 'comb_t', 'comb_d'):
             if ('a', t, rw, 'fallen_frac') not in agg:
                 continue
             e, st = g('a', t, rw, 'probe_r_expert'), g('a', t, rw, 'probe_r_still')
@@ -337,7 +382,7 @@ def summarize(paths):
            '| task | reward | clean expert | standing policy | noisy demos | expert > standing | noisy / expert |',
            '|:-|:-|-:|-:|-:|:-|-:|']
     for t in ('hopper', 'humanoid'):
-        for rw in ('transport', 'transport_l2', 'sn', 'gp'):
+        for rw in ('transport', 'transport_l2', 'sn', 'gp', 'comb', 'comb_t', 'comb_d'):
             if ('b', t, rw, 'r_clean_expert') not in agg:
                 continue
             ce, sp, nd = g('b', t, rw, 'r_clean_expert'), g('b', t, rw, 'r_standing'), g('b', t, rw, 'r_noisy_demos')
@@ -365,13 +410,14 @@ def main():
     ap.add_argument('--episodes', type=int, default=16)
     ap.add_argument('--threads', type=int, default=4)
     ap.add_argument('--tasks', nargs='+', default=None, help='restrict to these tasks (test runs)')
+    ap.add_argument('--rewards', nargs='+', default=None, help='restrict to these rewards (e.g. comb, writer R44 (2))')
     ap.add_argument('--out', default=os.path.join(table.DATA, 'r42_diag.tsv'))
     ap.add_argument('--summarize', nargs='+', default=None, metavar='TSV', help='only write the tables from these TSVs')
     a = ap.parse_args()
     if a.summarize:
         return summarize(a.summarize)
-    global TASKS
-    TASKS = a.tasks
+    global TASKS, REWARDS
+    TASKS, REWARDS = a.tasks, a.rewards
     torch.set_num_threads(a.threads)
     ids = run_ids()
     rows = []
