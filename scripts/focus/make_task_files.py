@@ -710,7 +710,10 @@ def demos_task_file(batch, task, arm):
 # environment without gradients (no_grad); everything else is the agent's default.
 SCALE_T_HOURS = {'hopper': 1.04, 'ant': 1.21, 'humanoid': 4.03, 'snu_humanoid': 3.82}  # timematched.md, RTX 3090
 SCALE_BUDGET = {'p9scaleprobe': ('seconds', 600), 'p9scaletune': ('T', 1.0), 'p9scale': ('T', 4.0)}
-SCALE_EVAL_EVERY = {}  # batch -> {task: steps}; set from the probe's step rates (0: final evaluation only)
+# batch -> {task: steps} (0: final evaluation only). From the probe's RTX 3090 step rates at N = 4096 (10 min): Ant
+# ~215k steps/s, Humanoid ~60k, SNU Humanoid ~50k, i.e. ~40 evaluations within T (tuning) and ~50-75 within 4 T (main)
+SCALE_EVAL_EVERY = {'p9scaletune': {'ant': 25_000_000, 'humanoid': 20_000_000, 'snu_humanoid': 20_000_000},
+                    'p9scale': {'ant': 50_000_000, 'humanoid': 50_000_000, 'snu_humanoid': 50_000_000}}
 SCALE_PPO = {
     'mpo': dict(horizon_len=32, _mb_per_epoch=4, mini_epochs=5),
     'amp': dict(horizon_len=16, _mb_per_epoch=2, mini_epochs=6, optim_kwargs=dict(lr=5e-5, eps=1e-5),

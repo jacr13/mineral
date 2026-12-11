@@ -563,3 +563,10 @@ p9scaleprobe:
   tasks: [ant, humanoid, snu_humanoid]
   arms: [sc_gp_mpo_n1024, sc_gp_mpo_n4096, sc_gp_amp_n1024, sc_gp_amp_n4096, sc_ot_mpo_n1024, sc_ot_mpo_n4096,
          sc_ot_amp_n1024, sc_ot_amp_n4096]
+
+# R45 (1) tuning: the two PPO settings at N = 4096 on the tuning seeds, budget T (RTX 3090, alone); per task and reward
+# the setting with the higher mean final return is kept for the main batch (the baselines' tuning rule)
+p9scaletune:
+  seeds: tuning
+  tasks: [ant, humanoid, snu_humanoid]
+  arms: [sc_gp_mpo_n4096, sc_gp_amp_n4096, sc_ot_mpo_n4096, sc_ot_amp_n4096]
