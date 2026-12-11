@@ -47,7 +47,7 @@ HARD = ['ant', 'humanoid', 'snu_humanoid']
 BASELINES = ['bl_gaifo_tuned', 'bl_maad_tuned', 'bl_dac', 'bl_opolo', 'bl_pwil_tuned', 'bl_lwail', 'bl_oops_tuned',
              'bl_ild_tuned', 'bl_diffmimic', 'bl_bco', 'bl_gail_tuned', 'bl_bc']
 NB = 10_000
-MIN_N = {'mainablation5': 5, 'advfirstorder': 5, 'noisecost': 5, 'advfollowup': 5, 'advhardnoise': 5, 'advsnstand': 5, 'advgnstand': 5, 'advgnvssnstand': 5, 'dnormab': 5, 'advsnab': 5, 'advgnab': 5, 'coupmap': 5, 'incvsfull': 5, 'incdisc': 5}  # paired seeds a cell needs (10 otherwise)
+MIN_N = {'mainablation5': 5, 'advfirstorder': 5, 'noisecost': 5, 'advfollowup': 5, 'advhardnoise': 5, 'advsnstand': 5, 'advgnstand': 5, 'advgnvssnstand': 5, 'dnormab': 5, 'advsnab': 5, 'advgnab': 5, 'coupmap': 5, 'incvsfull': 5, 'incdisc': 5, 'corr': 5, 'corrvsclean': 5}  # paired seeds a cell needs (10 otherwise)
 
 
 def load(batch):
@@ -264,6 +264,18 @@ def main():
             if base != 'f_fix_ot':
                 comps.append(('incdisc', t, arm, f'f_fix_ot_{cond}__anneal', inc.get((t, arm)),
                               inc.get((t, f'f_fix_ot_{cond}__anneal'))))
+
+    # writer R42 (3): structured corruptions (p9corr, seeds 100-500): each discriminator against the transport reward
+    # with the same corrupted demonstrations (corr), and each reward against its own clean cell (corrvsclean)
+    if os.path.exists(os.path.join(table.DATA, 'snapshot_p9corr.tsv')):
+        cor = load('p9corr')
+        clean = {'f_fix_ot': (M, main_), 'f_fix_adv_sn': ('f_fix_adv_sn__anneal', sn), G: (G + '__anneal', gn)}
+        for (t, arm) in sorted(cor):
+            base, suf = arm.split('__anneal')
+            ref, data = clean[base]
+            comps.append(('corrvsclean', t, arm, ref, cor.get((t, arm)), data.get((t, ref))))
+            if base != 'f_fix_ot':
+                comps.append(('corr', t, arm, M + suf, cor.get((t, arm)), cor.get((t, M + suf))))
 
     # writer R42 (also): the normalisation variants (cost inputs normalised by the demonstrations' fixed mean / std)
     # against the main arm on the same five seeds
