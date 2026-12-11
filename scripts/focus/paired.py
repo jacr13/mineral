@@ -47,7 +47,7 @@ HARD = ['ant', 'humanoid', 'snu_humanoid']
 BASELINES = ['bl_gaifo_tuned', 'bl_maad_tuned', 'bl_dac', 'bl_opolo', 'bl_pwil_tuned', 'bl_lwail', 'bl_oops_tuned',
              'bl_ild_tuned', 'bl_diffmimic', 'bl_bco', 'bl_gail_tuned', 'bl_bc']
 NB = 10_000
-MIN_N = {'mainablation5': 5, 'advfirstorder': 5, 'noisecost': 5, 'advfollowup': 5, 'advhardnoise': 5, 'advsnstand': 5, 'advgnstand': 5, 'advgnvssnstand': 5, 'dnormab': 5, 'advsnab': 5, 'advgnab': 5, 'coupmap': 5, 'incvsfull': 5, 'incdisc': 5, 'corr': 5, 'corrvsclean': 5}  # paired seeds a cell needs (10 otherwise)
+MIN_N = {'mainablation5': 5, 'advfirstorder': 5, 'noisecost': 5, 'advfollowup': 5, 'advhardnoise': 5, 'advsnstand': 5, 'advgnstand': 5, 'advgnvssnstand': 5, 'dnormab': 5, 'advsnab': 5, 'advgnab': 5, 'coupmap': 5, 'incvsfull': 5, 'incdisc': 5, 'corr': 5, 'corrvsclean': 5, 'comb': 5}  # paired seeds a cell needs (10 otherwise)
 
 
 def load(batch):
@@ -276,6 +276,25 @@ def main():
             comps.append(('corrvsclean', t, arm, ref, cor.get((t, arm)), data.get((t, ref))))
             if base != 'f_fix_ot':
                 comps.append(('corr', t, arm, M + suf, cor.get((t, arm)), cor.get((t, M + suf))))
+
+    # writer R44: the normalised transport + SN sum on the reported seeds (p9combx, seeds 100-500) against each single
+    # reward under the same condition and seeds (comb): transport (p3main / p9corr / p9inc), SN, GP
+    if os.path.exists(os.path.join(table.DATA, 'snapshot_p9combx.tsv')):
+        cx = load('p9combx')
+        inc_ = load('p9inc') if os.path.exists(os.path.join(table.DATA, 'snapshot_p9inc.tsv')) else {}
+        cor_ = load('p9corr') if os.path.exists(os.path.join(table.DATA, 'snapshot_p9corr.tsv')) else {}
+        pool = {'t': {**main_, **inc_, **cor_}, 's': {**sn, **inc_, **cor_}, 'g': {**gn, **inc_, **cor_}}
+        C = 'f_fix_combn_sn'
+        for (t, arm) in sorted(cx):
+            if arm.startswith(C + '_demos1'):
+                refs = ('f_fix_demos1__anneal', 'f_fix_adv_sn_demos1__anneal', G + '_demos1__anneal')
+            elif arm.startswith(C + '_pos'):
+                refs = ('f_fix_ot_pos__anneal', 'f_fix_adv_sn_pos__anneal', G + '_pos__anneal')
+            else:
+                suf = arm[len(C + '__anneal'):]
+                refs = (M + suf, 'f_fix_adv_sn__anneal' + suf, G + '__anneal' + suf)
+            for k, ref in zip('tsg', refs):
+                comps.append(('comb', t, arm, ref, cx.get((t, arm)), pool[k].get((t, ref))))
 
     # writer R42 (also): the normalisation variants (cost inputs normalised by the demonstrations' fixed mean / std)
     # against the main arm on the same five seeds
