@@ -30,10 +30,13 @@ Measures (per episode, then the mean over episodes; per run; means over seeds in
            world frame (dflex/envs/humanoid.py:323-327,340; snu_humanoid.py:398-402,415); the forward axis is world x,
            the target direction (targets = [200, 0, 0], humanoid.py:116; [10000, 0, 0], snu_humanoid.py:120) and the
            axis of the task's progress reward (rew = obs[:, 5] + ..., humanoid.py:358, snu_humanoid.py:434). m/s.
-  period   gait period: the autocorrelation peak of the joint-angle trajectory (r39_table.ac_period: all joints
-           centred, one pooled normalised autocorrelation sum_t <q_t, q_t+lag> / norms) over lags 0.4 .. 2.0 s; NaN when
-           the best lag is at the lower edge of the range (monotone decay) or the episode is too short (lag up to
-           L / 2). period = mean over episodes with a period; period_share = share of episodes with one.
+  period   gait (stride) period of one leg: the autocorrelation peak of the right knee angle (Humanoid right_knee,
+           humanoid.xml; SNU Humanoid TibiaR, assets/snu/human.xml: one joint, so one full stride is the first peak)
+           over lags 0.4 .. 2.0 s (r39_table.ac_period on that one column); NaN when the best lag is at the lower edge
+           of the range (monotone decay) or the episode is too short (lag up to L / 2). period = mean over episodes with
+           a period; period_share = share of episodes with one. (Until 12 Dec the pooled autocorrelation of all joints
+           was used: on SNU Humanoid it locked onto two strides (~1.0 s instead of 0.5 s) in 16 % of the expert's
+           held-out episodes and in some policy episodes, inflating the period; on Humanoid both give the same stride.)
   poseerr  pose error after time alignment, dynamic time warping. Joint angles: Humanoid the 21 hinge angles
            (obs[11:32] = joint_q[7:]); SNU Humanoid the 18 joint dofs (obs[11:33] = joint_q[7:]: 6 hinge angles and 4
            ball joints, each quaternion (xyzw) turned into its rotation vector, radians). Sequences every 2nd step
@@ -123,6 +126,11 @@ def joint_angles(states, jm):
     return torch.cat(parts, -1).numpy()
 
 
+# column of the right knee in joint_angles' output (hinges first, in joint order): Humanoid hinge 6 (abdomen z / y / x,
+# right hip x / z / y, right knee), SNU Humanoid hinge 0 (TibiaR, the first hinge after the ball joint FemurR)
+KNEE = {'humanoid': 6, 'snu_humanoid': 0}
+
+
 def ac_period(x, lo=0.4, hi=2.0, dt=DT):
     """r39_table.ac_period (code-dns), dt as an argument."""
     x = x - x.mean(0)
@@ -205,14 +213,14 @@ def finite_prefix(s):
     return s if ok.all() else s[:int((~ok).nonzero()[0])]
 
 
-def measures(episodes, jm, experts_q):
+def measures(episodes, jm, experts_q, knee):
     """episodes: list of [L + 1, d] states s_0 .. s_L. Returns the per-run means and the per-episode values."""
     cut = sum(not bool(torch.isfinite(s).all()) for s in episodes)
     episodes = [finite_prefix(s) for s in episodes]
     q = [joint_angles(s[1:], jm) for s in episodes]
     lens = [len(s) - 1 for s in episodes]
     speed = [float(s[1:, 5].mean()) for s in episodes]
-    per = [ac_period(x)[0] for x in q]
+    per = [ac_period(x[:, [knee]])[0] for x in q]
     pe = pose_errors(q, experts_q, exclude_self=experts_q is None) if experts_q is not None else None
     return q, dict(len=float(np.mean(lens)), speed=float(np.mean(speed)),
                    period=float(np.nanmean(per)) if np.isfinite(per).any() else float('nan'),
@@ -252,7 +260,7 @@ def run_task(task, arms, ids, seeds, n_eps, rows):
             assert abs(env.dt * getattr(env, 'inv_control_freq', 1) - DT) < 1e-9
             jm = joint_map(env)
             if exp_q is None:
-                exp_q, ex = measures(demos, jm, None)
+                exp_q, ex = measures(demos, jm, None, KNEE[task])
                 ex['poseerr'] = float(np.mean(pose_errors(exp_q, exp_q, exclude_self=True)))
                 rows.append(dict(task=task, arm='expert', seed='', run_id=dname, episodes=len(demos), **ex))
                 print(f'{task} expert ({dname}): ' + ', '.join(f'{k} {v:.3f}' for k, v in ex.items()), flush=True)
@@ -263,7 +271,7 @@ def run_task(task, arms, ids, seeds, n_eps, rows):
                 raise
             X, _, lens = r42_diag.rollout(env, act, 1000, noterm=False)
             eps = [X[e, :int(lens[e]) + 1] for e in range(X.shape[0])]
-            _, m = measures(eps, jm, exp_q)
+            _, m = measures(eps, jm, exp_q, KNEE[task])
             rows.append(dict(task=task, arm=arm, seed=seed, run_id=rid, episodes=len(eps), **m))
             print(f'{task} {arm} s{seed}: ' + ', '.join(f'{k} {v:.3f}' for k, v in m.items()), flush=True)
             del env
@@ -286,8 +294,8 @@ def summarize(paths):
     vals, md = {}, ['## R45 (4): motion fidelity of the final policies', '',
                     'Final checkpoints, seeds 100 / 200 / 300, 16 deterministic episodes per run (standard termination); '
                     'expert = 64 held-out clean demonstrations. Means over seeds; ratio to the expert in brackets. '
-                    'speed: mean forward (world x) torso velocity, m/s; period: autocorrelation gait period of the joint '
-                    'angles, 0.4-2.0 s (share of episodes with a period); pose error: DTW-aligned RMS joint-angle error '
+                    'speed: mean forward (world x) torso velocity, m/s; period: stride period of one leg, the '
+                    'autocorrelation peak of the right knee angle in 0.4-2.0 s (share of episodes with a period); pose error: DTW-aligned RMS joint-angle error '
                     '(rad, 30 Hz, band +-1 s, prefix of equal length, min over expert episodes); len: episode length '
                     '(steps). See scripts/focus/fidelity.py.', '']
     for t in TASKS:
