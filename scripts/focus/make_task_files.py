@@ -723,6 +723,9 @@ SCALE_RATE_3090 = {
     ('snu_humanoid', 'gp', 'amp', 4096): 54_600, ('snu_humanoid', 'gp', 'mpo', 4096): 56_500,
     ('snu_humanoid', 'ot', 'amp', 4096): 60_200, ('snu_humanoid', 'ot', 'mpo', 4096): 57_800,
     ('snu_humanoid', 'ot', 'amp', 1024): 23_300, ('snu_humanoid', 'ot', 'mpo', 1024): 23_600,
+    # N 1024 probes relaunched 12 Dec (10 min each, RTX 3090 alone)
+    ('ant', 'gp', 'amp', 1024): 59_800, ('ant', 'ot', 'mpo', 1024): 72_500, ('humanoid', 'gp', 'mpo', 1024): 20_300,
+    ('humanoid', 'ot', 'mpo', 1024): 21_100, ('snu_humanoid', 'gp', 'amp', 1024): 22_800,
 }
 # batch -> {task: steps} (0: final evaluation only). From the probe's RTX 3090 step rates at N = 4096 (10 min): Ant
 # ~215k steps/s, Humanoid ~60k, SNU Humanoid ~50k, i.e. ~40 evaluations within T (tuning) and ~50-75 within 4 T (main)
