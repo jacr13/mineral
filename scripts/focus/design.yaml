@@ -570,3 +570,16 @@ p9scaletune:
   seeds: tuning
   tasks: [ant, humanoid, snu_humanoid]
   arms: [sc_gp_mpo_n4096, sc_gp_amp_n4096, sc_ot_mpo_n4096, sc_ot_amp_n4096]
+
+# R45 (1) main (Joao 2026-12-12: step budget, any GPU): the setting each (task, reward) kept in p9scaletune (highest mean
+# final return; SNU GP: amp 0.6422 vs mpo 0.6421, a tie the rule breaks), N 1024 and 4096, seeds 100-500; budget = the
+# steps an RTX 3090 reaches in T (Ant, Humanoid) or 4 T (SNU Humanoid). Humanoid transport waits for its tuning reruns.
+p9scale:
+  seeds: reported
+  n_seeds: 5
+  tasks: [ant, humanoid, snu_humanoid]
+  arms: [sc_gp_amp_n4096, sc_gp_amp_n1024, sc_gp_mpo_n4096, sc_gp_mpo_n1024, sc_ot_mpo_n4096, sc_ot_mpo_n1024]
+  skip:
+    ant: [sc_gp_mpo_n4096, sc_gp_mpo_n1024]
+    humanoid: [sc_gp_amp_n4096, sc_gp_amp_n1024, sc_ot_mpo_n4096, sc_ot_mpo_n1024]
+    snu_humanoid: [sc_gp_mpo_n4096, sc_gp_mpo_n1024]

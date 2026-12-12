@@ -709,11 +709,25 @@ def demos_task_file(batch, task, arm):
 # Both rewards use the GAIfO baseline's policy and critic networks of the task (tasks/gaifo/dflex_<task>.yaml) and an
 # environment without gradients (no_grad); everything else is the agent's default.
 SCALE_T_HOURS = {'hopper': 1.04, 'ant': 1.21, 'humanoid': 4.03, 'snu_humanoid': 3.82}  # timematched.md, RTX 3090
-SCALE_BUDGET = {'p9scaleprobe': ('seconds', 600), 'p9scaletune': ('T', 1.0), 'p9scale': ('T', 4.0)}
+SCALE_BUDGET = {'p9scaleprobe': ('seconds', 600), 'p9scaletune': ('T', 1.0),
+                # main batch (Joao 2026-12-12: step budget, any GPU): the steps an RTX 3090 reaches in T x this factor
+                # (Ant and Humanoid T; SNU Humanoid 4 T, still rising at T in the tuning), read on the 3090 time axis
+                'p9scale': ('steps', {'ant': 1.0, 'humanoid': 1.0, 'snu_humanoid': 4.0})}
+# RTX 3090 training step rate (steps / s of training, evaluation excluded) per (task, reward, ppo, N): mean over the
+# tuning runs (N 4096, p9scaletune, budget T) and the probe (N 1024, p9scaleprobe, 10 min), RTX 3090 alone
+SCALE_RATE_3090 = {
+    ('ant', 'gp', 'amp', 4096): 152_400, ('ant', 'gp', 'mpo', 4096): 146_900,
+    ('ant', 'ot', 'amp', 4096): 214_900, ('ant', 'ot', 'mpo', 4096): 206_800, ('ant', 'ot', 'amp', 1024): 72_900,
+    ('humanoid', 'gp', 'amp', 4096): 59_000, ('humanoid', 'gp', 'mpo', 4096): 61_600,
+    ('humanoid', 'ot', 'amp', 4096): 64_600, ('humanoid', 'ot', 'mpo', 4096): 65_700, ('humanoid', 'ot', 'amp', 1024): 20_800,
+    ('snu_humanoid', 'gp', 'amp', 4096): 54_600, ('snu_humanoid', 'gp', 'mpo', 4096): 56_500,
+    ('snu_humanoid', 'ot', 'amp', 4096): 60_200, ('snu_humanoid', 'ot', 'mpo', 4096): 57_800,
+    ('snu_humanoid', 'ot', 'amp', 1024): 23_300, ('snu_humanoid', 'ot', 'mpo', 1024): 23_600,
+}
 # batch -> {task: steps} (0: final evaluation only). From the probe's RTX 3090 step rates at N = 4096 (10 min): Ant
 # ~215k steps/s, Humanoid ~60k, SNU Humanoid ~50k, i.e. ~40 evaluations within T (tuning) and ~50-75 within 4 T (main)
 SCALE_EVAL_EVERY = {'p9scaletune': {'ant': 25_000_000, 'humanoid': 20_000_000, 'snu_humanoid': 20_000_000},
-                    'p9scale': {'ant': 50_000_000, 'humanoid': 50_000_000, 'snu_humanoid': 50_000_000}}
+                    'p9scale': {'ant': 25_000_000, 'humanoid': 20_000_000, 'snu_humanoid': 50_000_000}}
 SCALE_PPO = {
     'mpo': dict(horizon_len=32, _mb_per_epoch=4, mini_epochs=5),
     'amp': dict(horizon_len=16, _mb_per_epoch=2, mini_epochs=6, optim_kwargs=dict(lr=5e-5, eps=1e-5),
@@ -751,8 +765,12 @@ def scale_task_file(batch, task, arm):
     if rew == 'gp':
         ag['il']['discriminator']['iters'] = -(-int(2.5 * n * ppo['horizon_len']) // 4096)
     kind, x = SCALE_BUDGET[batch]
-    ag['+protocol_max_train_seconds'] = int(x if kind == 'seconds' else x * SCALE_T_HOURS[task] * 3600)
-    ag['eval_every_steps'] = int(SCALE_EVAL_EVERY.get(batch, {}).get(task, 0))
+    ag['eval_every_steps'] = ev = int(SCALE_EVAL_EVERY.get(batch, {}).get(task, 0))
+    if kind == 'steps':  # a step budget (runs on any GPU): the RTX 3090 steps of x[task] T, up to the evaluation grid
+        steps = SCALE_RATE_3090[(task, rew, ppo_name, n)] * SCALE_T_HOURS[task] * 3600 * x[task]
+        ppo['max_agent_steps'] = int(-(-steps // ev) * ev)
+    else:
+        ag['+protocol_max_train_seconds'] = int(x if kind == 'seconds' else x * SCALE_T_HOURS[task] * 3600)
     body['task']['env'].pop('numEnvs', None)
     body['num_envs'] = n
     body['logdir'] = f'workdir/focus-{batch}-{task}-{arm}/$(date +%Y%m%d-%H%M%S.%2N)'
