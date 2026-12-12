@@ -1,0 +1,5 @@
+# R45 (2) replay of run bfa1ba04 (walk_fpaper_s20, relaunched after a hang): its final policy, 64 deterministic and 64 sampled
+# episodes from the task's starts (scripts/focus/dns_walk_replay.py). The run's resolved_config.yaml and ckpt/final.pth are attached as replay_in.
+run_dir: replay_in
+ckpts: [ckpt/final.pth]
+episodes: 64
