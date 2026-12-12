@@ -604,3 +604,14 @@ p9scalemap:
   skip:
     ant: [sc_gp_mpo_n4096__n2, sc_gp_mpo_n4096__noterm]
     humanoid: [sc_gp_amp_n4096__n2, sc_gp_amp_n4096__noterm]
+
+# R46 (1) step 2: FOCUS at each N that fits on a 24 GB RTX 3090 (probe), tuning seeds, step budget = T on a 3090 at that N,
+# run on RTX 3090s (Humanoid / SNU at N 1024 need up to 20 GB); the 64-environment learning rate
+p9focusN:
+  seeds: tuning
+  tasks: [ant, humanoid, snu_humanoid]
+  arms: [f_fix_ot__anneal__N256, f_fix_ot__anneal__N1024, f_fix_adv_gp10_noln__anneal__N256,
+         f_fix_adv_gp10_noln__anneal__N1024, f_fix_adv_gp10_noln__anneal__N4096]
+  skip:
+    humanoid: [f_fix_adv_gp10_noln__anneal__N4096]
+    snu_humanoid: [f_fix_adv_gp10_noln__anneal__N4096]

@@ -585,8 +585,18 @@ def arm_task_file(batch, task, arm):
 # probe = 10 min of training on an RTX 3090 (rate, GPU memory); runs = the steps an RTX 3090 reaches in T at that N
 # (step budget, any GPU), the linear schedule annealed over exactly those epochs (N x 32 steps each); window 32 unchanged.
 NENV_BUDGET = {'p9focusNprobe': ('seconds', 600), 'p9focusN': ('steps', 1.0)}
-NENV_EVAL_EVERY = {'p9focusNprobe': {}, 'p9focusN': {'ant': 10_000_000, 'humanoid': 10_000_000, 'snu_humanoid': 10_000_000}}
-NENV_RATE_3090 = {}  # (task, base arm, N) -> steps / s of training on an RTX 3090 (from p9focusNprobe)
+NENV_EVAL_EVERY = {'p9focusNprobe': {}, 'p9focusN': 'auto'}  # auto: ~20 evaluations per run, on a 0.5 M-step grid
+# (task, base arm, N) -> steps / s of training on an RTX 3090 (p9focusNprobe, 12 Dec, 10 min alone). Out of memory on the
+# 24 GB card at N 4096: every arm but Ant GP (10.6 GB); Humanoid / SNU at N 1024 use 14-20 GB
+NENV_RATE_3090 = {
+    ('ant', 'f_fix_ot__anneal', 256): 7_800, ('ant', 'f_fix_ot__anneal', 1024): 27_100,
+    ('ant', 'f_fix_adv_gp10_noln__anneal', 256): 7_600, ('ant', 'f_fix_adv_gp10_noln__anneal', 1024): 27_200,
+    ('ant', 'f_fix_adv_gp10_noln__anneal', 4096): 94_400,
+    ('humanoid', 'f_fix_ot__anneal', 256): 1_800, ('humanoid', 'f_fix_ot__anneal', 1024): 6_800,
+    ('humanoid', 'f_fix_adv_gp10_noln__anneal', 256): 1_800, ('humanoid', 'f_fix_adv_gp10_noln__anneal', 1024): 6_700,
+    ('snu_humanoid', 'f_fix_ot__anneal', 256): 2_200, ('snu_humanoid', 'f_fix_ot__anneal', 1024): 7_700,
+    ('snu_humanoid', 'f_fix_adv_gp10_noln__anneal', 256): 2_100, ('snu_humanoid', 'f_fix_adv_gp10_noln__anneal', 1024): 7_500,
+}
 
 
 def nenv_task_file(batch, task, arm):
@@ -600,7 +610,8 @@ def nenv_task_file(batch, task, arm):
     body['num_envs'] = n
     kind, x = NENV_BUDGET[batch]
     ag = body['agent']
-    ag['eval_every_steps'] = ev = int(NENV_EVAL_EVERY[batch].get(task, 0))
+    evc = NENV_EVAL_EVERY[batch]
+    ag['eval_every_steps'] = ev = 0 if evc == 'auto' else int(evc.get(task, 0))
     H = int(shac.get('horizon_len', 32))
     if kind == 'seconds':
         shac['max_agent_steps'] = 100_000_000_000
@@ -608,6 +619,9 @@ def nenv_task_file(batch, task, arm):
         ag['+protocol_max_train_seconds'] = int(x)
     else:
         steps = NENV_RATE_3090[(task, base, n)] * SCALE_T_HOURS[task] * 3600 * x
+        if evc == 'auto':
+            ev = max(500_000, int(round(steps / 20 / 500_000)) * 500_000)
+            ag['eval_every_steps'] = ev
         shac['max_agent_steps'] = int(-(-steps // ev) * ev)
         shac['max_epochs'] = -(-shac['max_agent_steps'] // (n * H))
     body['logdir'] = f'workdir/focus-{batch}-{task}-{arm}/$(date +%Y%m%d-%H%M%S.%2N)'
