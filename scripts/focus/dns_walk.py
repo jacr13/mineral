@@ -76,7 +76,7 @@ def rollout(a):
     n = int(a.get("n", 128))
     cfg = OmegaConf.create({"seed": int(a.get("seed", 4242)), "logdir": str(pathlib.Path(a.out).resolve()),
                             "task": {"env": {"numEnvs": n, "horizon": 0, "task_file": a.toml, "walk": True,
-                                             "keep_command": True, "settings": {"DN_MIRROR_SYM": "1"}}}})
+                                             "keep_command": True, "settings": {"DN_MIRROR_SYM": "1", "E0_ENV14_KINLATCH": "1"}}}})
     env = diffneusim.make_envs(cfg)  # the expert's own observation (mirror frame, command)
     from diffneusim_experiments._paths import LEARN_ROOT
 

@@ -202,7 +202,9 @@ def make_envs(config):
 # commanded speed (fixed, TASKWALK_V_FIXED) dropped from the observation. Episodes start from the task's own starts
 # (pose3_scone: SCONE's gait start, its mirror, a standing keyframe; not motion capture), end at a fall (the task's test)
 # or after DN_EPISODE steps. The env's reward (the walking task reward) is only the evaluation metric.
-WALK_IMITATION_OVERRIDES = {"DN_MIRROR_SYM": "0"}
+# E0_ENV14_KINLATCH only feeds the mirror's heel-strike latch from the engine's contact (env14: env._mirror_down); with no
+# mirror it has nothing to drive and env14 refuses it, so it goes with the mirror (the contact law, E0_ENV14_GROUND14, stays)
+WALK_IMITATION_OVERRIDES = {"DN_MIRROR_SYM": "0", "E0_ENV14_KINLATCH": "0"}
 
 
 def _make_walk_env(config, env_cfg, num_envs, horizon, task_toml):
