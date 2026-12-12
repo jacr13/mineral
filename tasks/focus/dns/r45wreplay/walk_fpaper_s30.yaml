@@ -1,0 +1,6 @@
+# R45 (2) replay of run 5a5cb6df (walk_fpaper_s30): its final policy, 64 deterministic and 64 sampled episodes from the task's starts
+# (scripts/focus/dns_walk_replay.py: length, full-episode fraction, return, distance, speed, gait period).
+# The run's resolved_config.yaml and ckpt/final.pth are attached as replay_in (policy only).
+run_dir: replay_in
+ckpts: [ckpt/final.pth]
+episodes: 64
