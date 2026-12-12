@@ -593,3 +593,14 @@ p9focusNprobe:
   tasks: [ant, humanoid, snu_humanoid]
   arms: [f_fix_ot__anneal__N256, f_fix_ot__anneal__N1024, f_fix_ot__anneal__N4096, f_fix_adv_gp10_noln__anneal__N256,
          f_fix_adv_gp10_noln__anneal__N1024, f_fix_adv_gp10_noln__anneal__N4096]
+
+# writer R46 (2): does the reward fail the same way under PPO? The arms kept in R45 (1) at N 4096 (Ant: GP + AMP's PPO,
+# transport + mineral's PPO; Humanoid: both + mineral's PPO) at sigma 2 and without termination, tuning seeds, budget T
+p9scalemap:
+  seeds: tuning
+  tasks: [ant, humanoid]
+  arms: [sc_gp_amp_n4096__n2, sc_gp_amp_n4096__noterm, sc_gp_mpo_n4096__n2, sc_gp_mpo_n4096__noterm,
+         sc_ot_mpo_n4096__n2, sc_ot_mpo_n4096__noterm]
+  skip:
+    ant: [sc_gp_mpo_n4096__n2, sc_gp_mpo_n4096__noterm]
+    humanoid: [sc_gp_amp_n4096__n2, sc_gp_amp_n4096__noterm]

@@ -747,7 +747,9 @@ SCALE_T_HOURS = {'hopper': 1.04, 'ant': 1.21, 'humanoid': 4.03, 'snu_humanoid': 
 SCALE_BUDGET = {'p9scaleprobe': ('seconds', 600), 'p9scaletune': ('T', 1.0),
                 # main batch (Joao 2026-12-12: step budget, any GPU): the steps an RTX 3090 reaches in T x this factor
                 # (Ant and Humanoid T; SNU Humanoid 4 T, still rising at T in the tuning), read on the 3090 time axis
-                'p9scale': ('steps', {'ant': 1.0, 'humanoid': 1.0, 'snu_humanoid': 4.0})}
+                'p9scale': ('steps', {'ant': 1.0, 'humanoid': 1.0, 'snu_humanoid': 4.0}),
+                # writer R46 (2): the R45 (1) PPO arms at N 4096 under sigma 2 / no termination, T on a 3090 in steps
+                'p9scalemap': ('steps', {'ant': 1.0, 'humanoid': 1.0})}
 # RTX 3090 training step rate (steps / s of training, evaluation excluded) per (task, reward, ppo, N): mean over the
 # tuning runs (N 4096, p9scaletune, budget T) and the probe (N 1024, p9scaleprobe, 10 min), RTX 3090 alone
 SCALE_RATE_3090 = {
@@ -765,7 +767,8 @@ SCALE_RATE_3090 = {
 # batch -> {task: steps} (0: final evaluation only). From the probe's RTX 3090 step rates at N = 4096 (10 min): Ant
 # ~215k steps/s, Humanoid ~60k, SNU Humanoid ~50k, i.e. ~40 evaluations within T (tuning) and ~50-75 within 4 T (main)
 SCALE_EVAL_EVERY = {'p9scaletune': {'ant': 25_000_000, 'humanoid': 20_000_000, 'snu_humanoid': 20_000_000},
-                    'p9scale': {'ant': 25_000_000, 'humanoid': 20_000_000, 'snu_humanoid': 50_000_000}}
+                    'p9scale': {'ant': 25_000_000, 'humanoid': 20_000_000, 'snu_humanoid': 50_000_000},
+                    'p9scalemap': {'ant': 25_000_000, 'humanoid': 20_000_000}}
 SCALE_PPO = {
     'mpo': dict(horizon_len=32, _mb_per_epoch=4, mini_epochs=5),
     'amp': dict(horizon_len=16, _mb_per_epoch=2, mini_epochs=6, optim_kwargs=dict(lr=5e-5, eps=1e-5),
