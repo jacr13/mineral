@@ -581,5 +581,6 @@ p9scale:
   arms: [sc_gp_amp_n4096, sc_gp_amp_n1024, sc_gp_mpo_n4096, sc_gp_mpo_n1024, sc_ot_mpo_n4096, sc_ot_mpo_n1024]
   skip:
     ant: [sc_gp_mpo_n4096, sc_gp_mpo_n1024]
-    humanoid: [sc_gp_amp_n4096, sc_gp_amp_n1024, sc_ot_mpo_n4096, sc_ot_mpo_n1024]
+    humanoid: [sc_gp_amp_n4096, sc_gp_amp_n1024]
     snu_humanoid: [sc_gp_mpo_n4096, sc_gp_mpo_n1024]
+# Humanoid transport (tuning reruns, 12 Dec): mineral's PPO 0.966 vs AMP's 0.670 -> sc_ot_mpo (rate from its 3 runs)

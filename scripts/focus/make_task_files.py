@@ -719,7 +719,7 @@ SCALE_RATE_3090 = {
     ('ant', 'gp', 'amp', 4096): 152_400, ('ant', 'gp', 'mpo', 4096): 146_900,
     ('ant', 'ot', 'amp', 4096): 214_900, ('ant', 'ot', 'mpo', 4096): 206_800, ('ant', 'ot', 'amp', 1024): 72_900,
     ('humanoid', 'gp', 'amp', 4096): 59_000, ('humanoid', 'gp', 'mpo', 4096): 61_600,
-    ('humanoid', 'ot', 'amp', 4096): 64_600, ('humanoid', 'ot', 'mpo', 4096): 65_700, ('humanoid', 'ot', 'amp', 1024): 20_800,
+    ('humanoid', 'ot', 'amp', 4096): 64_600, ('humanoid', 'ot', 'mpo', 4096): 66_100, ('humanoid', 'ot', 'amp', 1024): 20_800,
     ('snu_humanoid', 'gp', 'amp', 4096): 54_600, ('snu_humanoid', 'gp', 'mpo', 4096): 56_500,
     ('snu_humanoid', 'ot', 'amp', 4096): 60_200, ('snu_humanoid', 'ot', 'mpo', 4096): 57_800,
     ('snu_humanoid', 'ot', 'amp', 1024): 23_300, ('snu_humanoid', 'ot', 'mpo', 1024): 23_600,
