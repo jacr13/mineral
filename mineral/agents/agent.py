@@ -445,6 +445,9 @@ class Agent:
             'train_seconds': time.time() - self._protocol_t0 - self._protocol_eval_seconds,
             'periodic_eval_seconds': self._protocol_eval_seconds,
         }
+        if torch.cuda.is_available():  # writer R46 (1): peak GPU memory of the process (training and evaluation), MB
+            budget['gpu_max_allocated_mb'] = round(torch.cuda.max_memory_allocated() / 2**20, 1)
+            budget['gpu_max_reserved_mb'] = round(torch.cuda.max_memory_reserved() / 2**20, 1)
         if self.resume_ckpt or self._resume_history:
             budget['resumed_at_steps'] = list(self._resume_history)
             budget['resume_save_seconds'] = self._resume_save_seconds

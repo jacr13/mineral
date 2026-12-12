@@ -551,6 +551,8 @@ def _replace_demo_file(obj, demo, noisy):
 def arm_task_file(batch, task, arm):
     """Task file of any arm name: suffixes compose from the right (e.g. f_fix_ot__anneal__n0.6 = the noisy copy of the
     annealed f_fix_ot)."""
+    if re.search(r'__N[0-9]+$', arm):
+        return nenv_task_file(batch, task, arm)
     if arm.endswith('__noterm'):
         return noterm_task_file(batch, task, arm)
     if arm.endswith('__ck10'):
@@ -577,6 +579,39 @@ def arm_task_file(batch, task, arm):
     if arm.startswith('sc_'):
         return scale_task_file(batch, task, arm)
     return baseline_task_file(batch, task, arm) if arm.startswith('bl_') else task_file(batch, task, arm)
+
+
+# Writer R46 (1), Joao 2026-12-12: FOCUS (a SHAC-family __anneal arm) at N environments, <arm>__N<n>. Budget as R45 (1):
+# probe = 10 min of training on an RTX 3090 (rate, GPU memory); runs = the steps an RTX 3090 reaches in T at that N
+# (step budget, any GPU), the linear schedule annealed over exactly those epochs (N x 32 steps each); window 32 unchanged.
+NENV_BUDGET = {'p9focusNprobe': ('seconds', 600), 'p9focusN': ('steps', 1.0)}
+NENV_EVAL_EVERY = {'p9focusNprobe': {}, 'p9focusN': {'ant': 10_000_000, 'humanoid': 10_000_000, 'snu_humanoid': 10_000_000}}
+NENV_RATE_3090 = {}  # (task, base arm, N) -> steps / s of training on an RTX 3090 (from p9focusNprobe)
+
+
+def nenv_task_file(batch, task, arm):
+    base, n = re.fullmatch(r'(.+)__N([0-9]+)', arm).groups()
+    n = int(n)
+    if not base.endswith('__anneal'):
+        raise ValueError(f'{arm}: __N<n> applies to an __anneal (SHAC-family) arm')
+    body = arm_task_file(batch, task, base)
+    shac = body['agent']['shac']
+    body['task']['env'].pop('numEnvs', None)
+    body['num_envs'] = n
+    kind, x = NENV_BUDGET[batch]
+    ag = body['agent']
+    ag['eval_every_steps'] = ev = int(NENV_EVAL_EVERY[batch].get(task, 0))
+    H = int(shac.get('horizon_len', 32))
+    if kind == 'seconds':
+        shac['max_agent_steps'] = 100_000_000_000
+        shac['max_epochs'] = -(-int(SCALE_T_HOURS[task] * 3600 * 200_000) // (n * H))  # schedule irrelevant here
+        ag['+protocol_max_train_seconds'] = int(x)
+    else:
+        steps = NENV_RATE_3090[(task, base, n)] * SCALE_T_HOURS[task] * 3600 * x
+        shac['max_agent_steps'] = int(-(-steps // ev) * ev)
+        shac['max_epochs'] = -(-shac['max_agent_steps'] // (n * H))
+    body['logdir'] = f'workdir/focus-{batch}-{task}-{arm}/$(date +%Y%m%d-%H%M%S.%2N)'
+    return body
 
 
 def noterm_task_file(batch, task, arm):

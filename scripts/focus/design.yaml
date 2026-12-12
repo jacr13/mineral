@@ -584,3 +584,12 @@ p9scale:
     humanoid: [sc_gp_amp_n4096, sc_gp_amp_n1024]
     snu_humanoid: [sc_gp_mpo_n4096, sc_gp_mpo_n1024]
 # Humanoid transport (tuning reruns, 12 Dec): mineral's PPO 0.966 vs AMP's 0.670 -> sc_ot_mpo (rate from its 3 runs)
+
+# writer R46 (1), Joao 2026-12-12 ("you can request everything you need"): FOCUS at N environments. Probe: step rate and
+# GPU memory on an RTX 3090 (10 min of training, tuning seed 10); then p9focusN (tuning seeds, step budget = T on a 3090)
+p9focusNprobe:
+  seeds: tuning
+  n_seeds: 1
+  tasks: [ant, humanoid, snu_humanoid]
+  arms: [f_fix_ot__anneal__N256, f_fix_ot__anneal__N1024, f_fix_ot__anneal__N4096, f_fix_adv_gp10_noln__anneal__N256,
+         f_fix_adv_gp10_noln__anneal__N1024, f_fix_adv_gp10_noln__anneal__N4096]
