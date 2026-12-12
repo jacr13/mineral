@@ -14,4 +14,6 @@ env:
   eval_reset: null  # the protocol evaluation's reset (null = reset)
   time_obs: false  # append the clip phase (a clock, 0 -> 1) as the last observation (mineral/envs/diffneusim.py)
   settings: {}  # extra release settings (strings), e.g. compile switches off on a GPU without Triton
+  walk: false  # writer R45 (2): the release's reference-free walking task instead of a clip (mineral/envs/diffneusim.py)
+  keep_command: false  # walking only: keep the command / mirror observation (the expert's rollouts)
 env_autoresets: True

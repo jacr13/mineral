@@ -128,6 +128,7 @@ def make_envs(config):
     task_toml = env_cfg.pop("task_file")
     if bool(env_cfg.pop("walk", False)):
         return _make_walk_env(config, env_cfg, num_envs, horizon, task_toml)
+    env_cfg.pop("keep_command", None)  # a walking-only key (task config default false)
     refs = env_cfg.pop("refs")
     reset = env_cfg.pop("reset", "start")
     eval_reset = env_cfg.pop("eval_reset", None)  # the protocol evaluation's reset (e.g. start, while training uses rsi)
