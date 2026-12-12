@@ -215,7 +215,8 @@ class PPO(DAPGMixin, Agent):
             if not self.multi_gpu or (self.multi_gpu and self.rank == 0):
                 # train metrics
                 metrics = {k: torch.mean(torch.stack(v)).item() for k, v in results.items()}
-                metrics.update({k: torch.mean(torch.cat(results[k]), 0).cpu().numpy() for k in ['mu', 'sigma']})  # distr
+                metrics.update({k: torch.mean(torch.cat(results[k]), 0).cpu().numpy() for k in ['mu', 'sigma']
+                                if results[k]})  # distr (none when every minibatch of the epoch was skipped as non-finite)
                 metrics.update(
                     {'epoch': self.epoch, 'mini_epoch': self.mini_epoch, 'last_lr': self.last_lr, 'e_clip': self.e_clip}
                 )

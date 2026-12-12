@@ -43,15 +43,17 @@ class FOCUSPPO(DetachedOTRewardMixin, PPO):
 
             actions = torch.clamp(model_out["actions"], -1.0, 1.0)
             next_obs_raw, env_rewards, dones, infos = self.env.step(actions)
-            real_next_obs_raw = infos.get("obs_before_reset", next_obs_raw)
-            if real_next_obs_raw is None:
-                real_next_obs_raw = next_obs_raw
-            real_next_obs = self._convert_obs(real_next_obs_raw)
+            # as the GAIfO baseline (writer R45 (1)): the true successor (pre-reset at episode ends), and simulations that
+            # blew up (non-finite or |obs| > blowup_threshold) are reset, their step stored as (s, s, done)
+            next_obs = self._convert_obs(next_obs_raw)
+            dones = torch.as_tensor(dones, device=self.device)
+            real_next_obs = self._real_next_obs(next_obs, dones, infos)
+            next_obs, real_next_obs, dones, _ = self._reset_nonfinite(self.obs, next_obs, real_next_obs, dones)
             self._append_ot_window(obs_window, real_next_obs)
 
-            self.obs = self._convert_obs(next_obs_raw)
+            self.obs = next_obs
             env_rewards = torch.as_tensor(env_rewards, device=self.device).reshape(-1, 1)
-            self.dones = torch.as_tensor(dones, device=self.device)
+            self.dones = dones
             self.storage.update_data("dones", n, self.dones)
 
             if self.value_bootstrap and "time_outs" in infos:
@@ -63,6 +65,7 @@ class FOCUSPPO(DetachedOTRewardMixin, PPO):
         self.metrics.flush_video(self.epoch)
 
         ot_rewards = self._compute_detached_ot_rewards(obs_window, ot_obs_rms).transpose(0, 1).unsqueeze(-1)
+        ot_rewards = torch.nan_to_num(ot_rewards, nan=0.0, posinf=0.0, neginf=0.0)  # as GAIfO's rewards
         for n in range(self.horizon_len):
             self.storage.update_data("rewards", n, ot_rewards[n] + timeout_bootstrap[n])
 
