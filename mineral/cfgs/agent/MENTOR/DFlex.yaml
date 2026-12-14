@@ -106,6 +106,9 @@ mentor:
       candidates: []
       every: 0
       tol: 0.0
+      mode: miss  # miss: smallest median miss (tol above); share: longest K with >= q of the states within tau demo steps
+      tau: 0.5
+      q: 0.5
     # per-state horizon (Joao: cut K when the plan cannot get back): plan with the longest candidate; states whose
     # plan ends more than tau demo steps from its target are planned again with the next shorter K. Empty: off.
     per_state:

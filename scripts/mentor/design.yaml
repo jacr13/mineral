@@ -60,6 +60,24 @@ m1ps:
   tasks: [hopper, ant, humanoid, snu_humanoid, cheetah, cartpoleswingup]
   arms: [cheap-ps, cheap-ps-pst05]
 
+# Round-level horizon from the per-state test (aks), all tasks; control m1auto cheap / m1ps cheap-ps-pst05.
+m1aks:
+  seeds: tuning
+  tasks: [hopper, ant, humanoid, snu_humanoid, cheetah, cartpoleswingup]
+  arms: [cheap-aks]
+
+# Humanoid: the cheap budget loses 0.07 to the frozen one (0.945 vs 1.01): more rounds or more teacher batches per round.
+m1hum:
+  seeds: tuning
+  tasks: [humanoid]
+  arms: [cheap-r24, cheap-b5]
+
+# Reported seeds (Joao, 14 Dec: "launch all"): both candidates, fixed per-task K (cheap) and per-state K (tau 0.5).
+m3main:
+  seeds: reported
+  tasks: [hopper, ant, humanoid, snu_humanoid, cheetah, cartpoleswingup]
+  arms: [cheap, cheap-ps-pst05]
+
 # Joao (3 Dec): only once Phase 0 has chosen the final method; then its arm alone (edit arms below).
 # Launch: python3 scripts/focus/launch.py m0time --gpu_type nvidia_geforce_rtx_3090   (not packed: its clock is reported)
 # HalfCheetah demos: --attach_input as m0new.
@@ -67,4 +85,4 @@ m0time:
   seeds: reported
   n_seeds: 1
   tasks: [hopper, ant, humanoid, snu_humanoid, cheetah, cartpoleswingup]
-  arms: [frozen, cheap]
+  arms: [cheap, cheap-ps-pst05, cheap-aks]

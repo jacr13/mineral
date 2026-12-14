@@ -841,12 +841,12 @@ class RejoinTeacher:
         if not self.window_ok.any():
             raise ValueError(f'demonstrations too short for a rejoin horizon of {self.K}')
 
-    def choose_horizon(self, x, candidates, tol=0.0):
+    def choose_horizon(self, x, candidates, tol=0.0, mode='miss', tau=0.5, q=0.5):
         """Automatic horizon (Joao): label the batch x with every candidate K, replay each chosen plan and measure the
         median distance of its end state to the window's target, in demo steps (the miss). Keep the largest K whose
         miss is within (1 + tol) of the smallest. Uses states and the simulator only; every step is counted.
         Returns the chosen K and the miss per candidate."""
-        miss = {}
+        miss, share = {}, {}
         for K in sorted(candidates):
             self.set_horizon(K)
             self.label(x)
@@ -861,9 +861,15 @@ class RejoinTeacher:
                 y = y[: x.shape[0]]
                 d = ((y[:, None] - self.targets(traj, jj, x)) * self.w).norm(dim=-1).min(-1).values
             miss[K] = float(d.median()) / self.demo_step
-        best = min(miss.values())
-        K = max(k for k, v in miss.items() if v <= (1.0 + tol) * best)
+            share[K] = float((d / self.demo_step <= tau).float().mean())
+        if mode == 'share':  # longest K whose plans bring at least a share q of the states within tau demo steps
+            ok = [k for k, v in share.items() if v >= q]
+            K = max(ok) if ok else min(share)
+        else:
+            best = min(miss.values())
+            K = max(k for k, v in miss.items() if v <= (1.0 + tol) * best)
         self.set_horizon(K)
+        self.last_share = share
         return K, miss
 
     @torch.no_grad()
@@ -1855,6 +1861,7 @@ class MENTOR(Agent):
         ah = cfg.teacher.get('auto_horizon', {}) or {}
         ah_cands = [int(k) for k in (ah.get('candidates', []) or [])]
         ah_every, ah_tol = int(ah.get('every', 0)), float(ah.get('tol', 0.0))
+        ah_mode, ah_tau, ah_q = str(ah.get('mode', 'miss')), float(ah.get('tau', 0.5)), float(ah.get('q', 0.5))
         if getattr(self.teacher, 'ps_ks', None) and (
             ah_cands or float(cfg.gate.get('advantage', 0.0)) > 0 or int(cfg.teacher.get('plan_labels', 1)) > 1
         ):
@@ -1890,10 +1897,11 @@ class MENTOR(Agent):
                 xb = visited[torch.randperm(visited.shape[0], device=self.device, generator=g)[: int(cfg.teacher.batch)]]
                 K_old = self.teacher.K
                 with torch.random.fork_rng(devices=[self.device]):
-                    K_new, miss = self.teacher.choose_horizon(xb, ah_cands, ah_tol)
+                    K_new, miss = self.teacher.choose_horizon(xb, ah_cands, ah_tol, ah_mode, ah_tau, ah_q)
                 print(f'[MENTOR] round {self.round}: horizon {K_old} -> {K_new}, miss (demo steps) '
                       + ', '.join(f'K{k}: {v:.3f}' for k, v in miss.items()))
                 horizon_stats = {f'horizon/miss_k{k}': v for k, v in miss.items()}
+                horizon_stats.update({f'horizon/share_k{k}': v for k, v in self.teacher.last_share.items()})
                 if K_new != K_old and auto_noise > 0:
                     gate_tau = calibrate_gate()
             horizon_stats['horizon/K'] = float(self.teacher.K)

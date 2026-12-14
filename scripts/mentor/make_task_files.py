@@ -85,6 +85,12 @@ PARTS = {
     'ps': {'teacher.per_state.candidates': [8, 12, 16], 'teacher.horizon': 16},
     'pst05': {'teacher.per_state.tau': 0.5},
     'pst2': {'teacher.per_state.tau': 2.0},
+    # round-level horizon from the per-state test (Joao, 14 Dec: keep per-state's scores at fixed-K cost): every 3
+    # rounds, the longest K in 8/12/16 for which >= half of one batch ends within 0.5 demo steps of its target
+    'aks': {'teacher.auto_horizon.candidates': [8, 12, 16], 'teacher.auto_horizon.mode': 'share',
+            'teacher.auto_horizon.tau': 0.5, 'teacher.auto_horizon.q': 0.5, 'teacher.auto_horizon.every': 3,
+            'teacher.horizon': 12},
+    'b5': {'teacher.batches_per_round': 5},
 }
 for k in (4, 8, 12, 16, 24):
     PARTS[f'k{k}'] = {'teacher.horizon': k}
