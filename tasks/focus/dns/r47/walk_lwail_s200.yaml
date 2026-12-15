@@ -7,6 +7,7 @@ task:
     walk: true
     refs: null
     task_file: mineral/cfgs/diffneusim/walk_x016p1_s4.toml
+    horizon: 32
 agent:
   name: LWAIL/DFlexAnt
   ddpg:

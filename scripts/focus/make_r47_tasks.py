@@ -50,6 +50,9 @@ def baseline(method, seed):
         ild["loss_feature_dims"] = DIMS
         ild.pop("loss_feature_scales", None)
     else:
+        # the env installs the engine for the agent's horizon (task.env.horizon: ${agent.shac.horizon_len}); the
+        # off-policy learners have no SHAC block, so the window of the other methods is given explicitly
+        t["task"]["env"]["horizon"] = 32
         key = "lwail" if src == "lwail" else "il"
         ag[key]["demos"] = {**DEMOS, **({"subsample_factor": 1} if src == "lwail" else {})}
         t["il_state_dims"] = DIMS
