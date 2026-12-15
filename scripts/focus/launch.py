@@ -30,7 +30,7 @@ FOCUS = os.path.abspath(os.path.join(HERE, '../../..'))  # .../focus
 MANIFEST = os.path.join(FOCUS, 'results/data/manifest.tsv')
 RUN_INDEX = os.path.join(FOCUS, 'agent/run_index.tsv')
 COLS = ['batch', 'task', 'arm', 'seed', 'run_id', 'commit', 'task_file', 'budget', 'enqueued_utc', 'note']
-IMAGE = '/home/users/c/candidor/docker/mineral_uv.sif'
+IMAGE = '$HOME/docker/mineral_uv.sif'  # the submitting user's home on the cluster (no fixed home in job files)
 SUPERVISOR = '/home/joao/docker/cluster-supervisor/data'
 
 

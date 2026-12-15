@@ -265,6 +265,18 @@ def _parse_runtime(runtime: str):
     return td, _format_d_hms(td)
 
 
+
+def _quote_image(image):
+    """Shell-quote a container image path; a leading $HOME/ or ~/ stays the submitting user's home (expanded on the
+    cluster), so job files carry no user's home directory."""
+    for pre in ('$HOME/', '~/'):
+        if image.startswith(pre):
+            rest = image[len(pre):]
+            if not re.fullmatch(r'[A-Za-z0-9_./-]+', rest):
+                raise ValueError(f'unsupported characters in image path {image!r}')
+            return f'"$HOME/{rest}"'
+    return shlex.quote(image)
+
 def _select_partition(runtime_td, device):
     """Selects the appropriate partition based on the requested runtime and device type."""
     time_diff = [_parse_runtime(rule["time"])[0] - runtime_td for rule in CALIBERS]
@@ -410,7 +422,7 @@ def _write_slurm_script(script_path, name, command, args):
                 'mkdir -p ' + torch_cache + ' && docker run ' + ('--gpus all ' if args.device == 'gpu' else '')
                 + '-u "$(id -u):$(id -g)" -e CLUSTER_RUN_ID -e MINERAL_GIT_COMMIT -e WARP_CACHE_PATH=/cache/warp '
                 + '-e MINERAL_RUN_RESULTS=/results -w /workspace ' + ' '.join(vols) + ' '
-                + (args.docker_args + ' ' if getattr(args, 'docker_args', None) else '') + shlex.quote(args.docker_image)
+                + (args.docker_args + ' ' if getattr(args, 'docker_args', None) else '') + _quote_image(args.docker_image)
                 + ' bash -c ' + shlex.quote('cd /workspace && ' + command)
             )
         elif run_info:
@@ -419,14 +431,14 @@ def _write_slurm_script(script_path, name, command, args):
             binds += ['-B "$WARP_CACHE_ROOT:/cache/warp"']  # persistent kernel cache, set up by bootstrap()
             command = (
                 '-n 1 apptainer exec ' + ('--nv ' if args.device == 'gpu' else '')
-                + '--containall ' + ' '.join(binds) + ' ' + shlex.quote(args.docker_image)
+                + '--containall ' + ' '.join(binds) + ' ' + _quote_image(args.docker_image)
                 + ' bash -c ' + shlex.quote('cd /workspace && ' + command)
             )
         else:
             command = APPTAINER_CMD.format(
                 num_workers=num_workers,
                 cuda="--nv" if args.device == "gpu" else "",
-                apptainer_image=shlex.quote(args.docker_image),
+                apptainer_image=_quote_image(args.docker_image),
                 path2code=shlex.quote(getattr(args, 'cluster_repo', None) or os.getcwd()),
                 command=command,
             )
