@@ -615,3 +615,19 @@ p9focusN:
   skip:
     humanoid: [f_fix_adv_gp10_noln__anneal__N4096]
     snu_humanoid: [f_fix_adv_gp10_noln__anneal__N4096]
+
+# writer R48 (1), confirmed by Joao 2026-12-15 ("can request a discriminator point that we need"): the spectral-norm
+# discriminator on the few / noisy demonstrations figure, the points it lacks (2 / 4 / 16 demonstrations; sigma 0.1 / 0.6 / 4)
+p10sndn:
+  seeds: reported
+  n_seeds: 10
+  tasks: [hopper, ant, humanoid, snu_humanoid]
+  arms: [f_fix_adv_sn__anneal__n4, f_fix_adv_sn_demos2__anneal, f_fix_adv_sn_demos4__anneal, f_fix_adv_sn_demos16__anneal,
+         f_fix_adv_sn__anneal__n0.1, f_fix_adv_sn__anneal__n0.6]
+
+# writer R48 (2): the alignments with one demonstration (soft-DTW, no alignment), paired against f_fix_demos1__anneal
+p10align1:
+  seeds: reported
+  n_seeds: 10
+  tasks: [hopper, ant, humanoid, snu_humanoid]
+  arms: [f_fix_dtw_demos1__anneal, f_fix_noalign_demos1__anneal]

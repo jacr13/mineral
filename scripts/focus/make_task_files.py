@@ -279,6 +279,12 @@ F_ARMS['f_fix_adv_hard'] = dict(F_ARMS['f_fix_adv_gp10'], adv_disc_spectral_norm
                                 adv_replay_size=100000, adv_disc_lr_schedule='linear')
 # selected on the tuning seeds (p8advhard, 7 Dec: 0 of 6 runs below 0.5, best mean) -> R38 (2), with one demonstration
 F_ARMS['f_fix_adv_sn_demos1'] = dict(F_ARMS['f_fix_adv_sn'], _n_trajs=1)
+# writer R48 (1), confirmed by Joao 2026-12-15: the discriminator's missing points of the few-demonstration figure
+for _n in (2, 4, 16):
+    F_ARMS[f'f_fix_adv_sn_demos{_n}'] = dict(F_ARMS['f_fix_adv_sn'], _n_trajs=_n)
+# writer R48 (2): the two other alignments with one demonstration (paired against f_fix_demos1__anneal)
+F_ARMS['f_fix_dtw_demos1'] = dict(F_ARMS['f_fix_dtw'], _n_trajs=1)
+F_ARMS['f_fix_noalign_demos1'] = dict(F_ARMS['f_fix_noalign'], _n_trajs=1)
 # writer R40 (3): the same three rewards with the reward state-gradient diagnostic logged every 25 epochs (logging only)
 F_ARMS['f_fix_diag_ot'] = dict(F_ARMS['f_fix_ot'], diag_reward_grad_every=25)
 F_ARMS['f_fix_diag_gp10'] = dict(F_ARMS['f_fix_adv_gp10'], diag_reward_grad_every=25)
