@@ -40,7 +40,8 @@ CALIBERS = [
     },
     {
         "time": "0-12:00:00",
-        "partition": {"cpu": "shared-cpu", "gpu": "shared-gpu"},
+        # Joao 2026-12-15: the group's private GPU partitions too (faster priority); packed runs keep the pilots' partition
+        "partition": {"cpu": "shared-cpu", "gpu": "shared-gpu,private-cui-gpu,private-kalousis-gpu"},
     },
     {
         "time": "4-00:00:00",
@@ -380,6 +381,8 @@ def _write_local_script(script_path, name, command, args):
 def _write_slurm_script(script_path, name, command, args):
     runtime_td, duration = _parse_runtime(args.runtime)
     partition = args.partition or _select_partition(runtime_td, args.device)
+    if not args.partition and getattr(args, 'packable', False) and args.device == 'gpu':
+        partition = 'shared-gpu'  # a packed run must ask for the pilots' partition, else it runs alone
     num_workers = 1
     memory = args.memory
 
