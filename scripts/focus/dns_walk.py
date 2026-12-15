@@ -100,6 +100,7 @@ def rollout(a):
         torch.manual_seed(0)
         obs = env.reset()
         qs, qds, lces, rews = [grab(env.q)], [grab(env.qd)], [grab(env.lce)], []
+        acts = [grab(env.a)]  # muscle activations (renders colour the muscles by them)
         alive = np.zeros(n, dtype=np.int64)
         live = np.ones(n, dtype=bool)
         with torch.no_grad():
@@ -108,11 +109,12 @@ def rollout(a):
                 rews.append(np.where(live, rew.detach().cpu().numpy(), 0.0))
                 alive += live
                 live &= ~done.detach().cpu().numpy().astype(bool)
-                qs.append(grab(env.q)), qds.append(grab(env.qd)), lces.append(grab(env.lce))
+                qs.append(grab(env.q)), qds.append(grab(env.qd)), lces.append(grab(env.lce)), acts.append(grab(env.a))
                 if not live.any():
                     break
         Q, QD, L, R = np.stack(qs), np.stack(qds), np.stack(lces), np.stack(rews)
-        rec.update({f"{mode}_q": Q, f"{mode}_qd": QD, f"{mode}_lce": L, f"{mode}_rew": R, f"{mode}_alive": alive})
+        rec.update({f"{mode}_q": Q, f"{mode}_qd": QD, f"{mode}_lce": L, f"{mode}_rew": R, f"{mode}_alive": alive,
+                    f"{mode}_act": np.stack(acts)})
         rec[f"{mode}_alive"] = alive
         summ[mode] = summarize(Q, R, alive, int(env.episode_length))
         print(f"[dns_walk] {mode}: {json.dumps(summ[mode])}", flush=True)

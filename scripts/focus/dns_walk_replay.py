@@ -12,7 +12,8 @@ steps, ended by the task's fall test:
   period (gait period: dns_walk.ac_period on the joint coordinates q[7:] of the episode, as for the expert),
   period_frac (episodes >= 400 steps with a period).
 The state after an episode's last step (the env's reset) is never used. Writes OUT_DIR/replay.json and
-OUT_DIR/<ckpt stem>_rollout.npz (the deterministic episode 0: q, qd, lce).
+OUT_DIR/<ckpt stem>_rollout.npz and _rollout_median.npz (deterministic episode 0 and the episode of median
+ distance: q, qd, lce, activation).
 """
 
 import json
@@ -71,6 +72,7 @@ def main():
             ret = torch.zeros(n)
             Q = [env.q.detach().t().cpu().numpy().copy()]  # [n, nq] per step, states 0 .. (the reset state after a done is masked)
             QD, L = [env.qd.detach().t().cpu().numpy().copy()], [env.lce.detach().t().cpu().numpy().copy()]
+            A = [env.a.detach().t().cpu().numpy().copy()]  # muscle activations, for renders
             with torch.no_grad():
                 for t in range(T):
                     o = {"obs": obs}
@@ -85,6 +87,7 @@ def main():
                     Q.append(env.q.detach().t().cpu().numpy().copy())
                     QD.append(env.qd.detach().t().cpu().numpy().copy())
                     L.append(env.lce.detach().t().cpu().numpy().copy())
+                    A.append(env.a.detach().t().cpu().numpy().copy())
                     if not alive.any():
                         break
             Q = np.stack(Q)  # [steps + 1, n, nq]; state k of episode i is valid for k < length[i] (k = length is the reset)
@@ -104,9 +107,13 @@ def main():
                 "period_frac": float(np.isfinite(per).mean()) if per else 0.0,
             }
             if mode == "deterministic":
-                k = int(lens[0])
-                np.savez_compressed(out / f"{pathlib.Path(ck).stem}_rollout.npz", q=Q[:k, 0], qd=np.stack(QD)[:k, 0],
-                                    lce=np.stack(L)[:k, 0], dt=np.float32(DT))
+                # episode 0 and the episode of median distance (for renders: q, qd, lce, activation)
+                med = int(np.argsort(dist)[len(dist) // 2])
+                for tag, i in (("", 0), ("_median", med)):
+                    k = int(lens[i])
+                    np.savez_compressed(out / f"{pathlib.Path(ck).stem}_rollout{tag}.npz", q=Q[:k, i],
+                                        qd=np.stack(QD)[:k, i], lce=np.stack(L)[:k, i], activation=np.stack(A)[:k, i],
+                                        dt=np.float32(DT), episode=np.int64(i))
         summary[ck] = res
         print(json.dumps({ck: res}, indent=1), flush=True)
     (out / "replay.json").write_text(json.dumps(summary, indent=1))
