@@ -6,6 +6,8 @@ algo: ILD
 
 ild:
   # these configs are the SHAC-window variant; ILD.train() defaults to "paper" when mode is unset, so every run on
+  loss_feature_dims: null # window mode: the observation dimensions the Chamfer loss compares (null = the state part)
+  loss_feature_scales: null # their scales, one per entry
   # them since 3c08f7b silently ran paper mode
   mode: window
   count_all_sim_steps: false
