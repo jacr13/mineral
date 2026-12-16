@@ -33,8 +33,9 @@ TUNING = [10, 20, 30]
 ENV = {"numEnvs": 256, "env_name": "walk", "walk": True, "refs": None, "task_file": "mineral/cfgs/diffneusim/walk_x016p1_s4.toml"}
 DEMOS = {"path": "experts/demos/DiffNeuSim_walk_demos128.pt", "n_trajs": 8}
 ILD_BASE = {"ildshac": "ILD/DFlexAntSHAC", "ildsapo": "ILD/DFlexAntSAPO"}
-# the ILD base kept on the tuning seeds (set after the tuning runs; None until then)
-ILD_CHOSEN = None
+# the ILD base kept on the tuning seeds 10 / 20 / 30 (16 Dec, highest mean final deterministic return: SAPO -3281.9,
+# SHAC -3734.4)
+ILD_CHOSEN = "ildsapo"
 
 
 def baseline(method, seed):
