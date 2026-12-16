@@ -35,6 +35,8 @@ def load(path, episode):
             return {"q": z["det_q"][:k, episode], "qd": z["det_qd"][:k, episode], "lce": z["det_lce"][:k, episode],
                     "activation": z["det_act"][:k, episode], "dt": np.float32(DT)}
         data = {k: z[k] for k in ("q", "qd", "lce", "activation", "dt") if k in z.files}
+        if "episode" in z.files:  # the replay's own episode index (e.g. the episode of median distance)
+            data["_episode"] = int(z["episode"])
     assert "activation" in data, "rollout without activations: rerun dns_walk_replay.py (records them since R47)"
     return data
 
@@ -61,6 +63,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
 
     data = load(a.rollout, a.episode)
+    episode = data.pop("_episode", a.episode)
     T = len(data["q"])
     dt = float(data.get("dt", DT))
     if a.period is None:
@@ -102,7 +105,7 @@ def main():
         subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(clip), "-vf", f"select=eq(n\\,{frame})",
                         "-vframes", "1", str(out / f"frame_{k}.png")], check=True)
     (out / "still.png").write_bytes((out / "frame_0.png").read_bytes())
-    prov = dict(rollout=str(a.rollout), episode=a.episode, source=a.source, steps=T, dt=dt, fps=fps,
+    prov = dict(rollout=str(a.rollout), episode=episode, source=a.source, steps=T, dt=dt, fps=fps,
                 period_s=a.period, t0_s=t0, frame_times_s=times, camera=a.camera or "scene preset", dist_scale=a.dist_scale, follow=True,
                 segment_first_step=first,
                 size=[a.w, a.h], dnmodel=a.dnmodel, render_info=str(info),
