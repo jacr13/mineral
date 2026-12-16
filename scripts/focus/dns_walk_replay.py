@@ -44,7 +44,9 @@ def main():
     assert cfg.task.env.get("walk", False), "a walking run (task.env.walk)"
     cfg.logdir = str(out / "workdir")
     cfg.task.env.numEnvs = episodes
-    cfg.agent.shac.num_actors = episodes
+    for fam in ("shac", "ddpg", "sac"):  # FOCUS / ILD (SHAC family), LWAIL (DDPG), OPOLO (SAC)
+        if fam in cfg.agent and "num_actors" in cfg.agent[fam]:
+            cfg.agent[fam].num_actors = episodes
     if "wandb" in cfg:
         cfg.wandb.mode = "disabled"
     for k in ("ckpt", "resume_from"):
@@ -58,6 +60,11 @@ def main():
     datasets = make_datasets(cfg, env)
     agent = getattr(agents, cfg.agent.algo)(cfg, logdir=cfg.logdir, accelerator=None, datasets=datasets, env=env)
     T = int(env.episode_length)
+    import inspect
+
+    # SHAC-family agents (FOCUS, ILD): normalise here and take the actor's mean / a sample, as before; the off-policy
+    # baselines act through protocol_act (raw observations; deterministic actor, or its exploration when sampled)
+    shac_like = "dist" in inspect.signature(agent.get_actions).parameters
     J = list(range(7, env.nq))
     summary = {"run_dir": str(run_dir), "episode_steps": T}
     for ck in ckpts:
@@ -76,9 +83,12 @@ def main():
             with torch.no_grad():
                 for t in range(T):
                     o = {"obs": obs}
-                    if agent.obs_rms is not None:
-                        o = {k: agent.obs_rms[k].normalize(v) for k, v in o.items()}
-                    act, mu, sigma, _ = agent.get_actions(o, sample=sample, dist=True)
+                    if shac_like:
+                        if agent.obs_rms is not None:
+                            o = {k: agent.obs_rms[k].normalize(v) for k, v in o.items()}
+                        act, mu, sigma, _ = agent.get_actions(o, sample=sample, dist=True)
+                    else:
+                        act = agent.protocol_act(o, sample=sample)
                     obs, rew, done, info = env.step(act)
                     d = done.bool().cpu()
                     ret += torch.where(alive, rew.detach().float().cpu(), torch.zeros(n))

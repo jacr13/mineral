@@ -1,0 +1,6 @@
+# R47 replay of run 79e7edb3 (walk_opolo_s800): its final policy, 64 deterministic and 64 sampled episodes from the task's starts
+# (scripts/focus/dns_walk_replay.py: length, full-episode fraction, return, distance, speed, gait period; activations for renders).
+# The run's resolved_config.yaml and ckpt/final.pth are attached as replay_in (policy only).
+run_dir: replay_in
+ckpts: [ckpt/final.pth]
+episodes: 64
