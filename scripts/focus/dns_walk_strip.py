@@ -47,11 +47,15 @@ def main():
     ap.add_argument("--period", type=float, default=None)
     ap.add_argument("--t0", type=float, default=None)
     ap.add_argument("--n", type=int, default=8)
-    ap.add_argument("--camera", default=None, help="yaw,pitch,dist (diffneusim.viz.to_mp4); default: the scene preset")
-    ap.add_argument("--w", type=int, default=1280)
-    ap.add_argument("--h", type=int, default=720)
+    # side (sagittal) view of a body walking along world x: yaw pi/2 rad, nearly level (diffneusim.viz.camera presets)
+    ap.add_argument("--camera", default="1.5708,0.06,1.2", help="yaw,pitch,dist (radians, x scene radius; to_mp4)")
+    ap.add_argument("--w", type=int, default=540)
+    ap.add_argument("--h", type=int, default=900)
     ap.add_argument("--dnmodel", default=DNMODEL)
     ap.add_argument("--source", default="", help="provenance: run ids, checkpoint, arm, seed")
+    ap.add_argument("--segment", type=float, default=None,
+                    help="render only the stride plus this margin (s) on each side (faster; clip.mp4 is then that segment)")
+    ap.add_argument("--dist-scale", type=float, default=None, help="camera distance factor (diffneusim.viz.to_mp4)")
     a = ap.parse_args()
     out = pathlib.Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -66,6 +70,12 @@ def main():
     t0 = a.t0 if a.t0 is not None else (T // 2) * dt
     times = [t0 + k * a.period / a.n for k in range(a.n)]
     assert times[-1] < (T - 1) * dt, f"the stride ends after the episode ({times[-1]:.2f} s, {T} steps)"
+
+    first = 0
+    if a.segment is not None:  # render the stride window only; frame k of the strip keeps its time in the episode
+        first = max(0, int(round((t0 - a.segment) / dt)))
+        last = min(T, int(round((times[-1] + a.period / a.n + a.segment) / dt)) + 1)
+        data = {k: (v[first:last] if getattr(v, "ndim", 0) and len(v) == T else v) for k, v in data.items()}
 
     import moderngl
 
@@ -82,16 +92,19 @@ def main():
         args = ["to_mp4", str(rec), str(clip), "--follow", "--no-hud", "--muscles", "auto", "--w", str(a.w), "--h", str(a.h)]
         if a.camera:
             args += ["--camera", a.camera]
+        if a.dist_scale:
+            args += ["--dist-scale", str(a.dist_scale)]
         sys.argv = args
         to_mp4.main()
     fps = round(1.0 / dt)
     for k, t in enumerate(times):  # the frame of step round(t / dt) (the clip plays one frame per control step)
-        frame = int(round(t / dt))
+        frame = int(round(t / dt)) - first
         subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(clip), "-vf", f"select=eq(n\\,{frame})",
                         "-vframes", "1", str(out / f"frame_{k}.png")], check=True)
     (out / "still.png").write_bytes((out / "frame_0.png").read_bytes())
     prov = dict(rollout=str(a.rollout), episode=a.episode, source=a.source, steps=T, dt=dt, fps=fps,
-                period_s=a.period, t0_s=t0, frame_times_s=times, camera=a.camera or "scene preset", follow=True,
+                period_s=a.period, t0_s=t0, frame_times_s=times, camera=a.camera or "scene preset", dist_scale=a.dist_scale, follow=True,
+                segment_first_step=first,
                 size=[a.w, a.h], dnmodel=a.dnmodel, render_info=str(info),
                 note="DiffNeuSim walking task (no motion capture, no reference ghost)")
     (out / "provenance.json").write_text(json.dumps(prov, indent=1))
