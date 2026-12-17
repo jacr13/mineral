@@ -132,6 +132,9 @@ class FOCUS(SHAC):
         self.actor_bootstrap = self.focus_config.get("actor_bootstrap", "next_state")
         if self.actor_bootstrap not in ("next_state", "as_run"):
             raise ValueError(f"Invalid actor_bootstrap: {self.actor_bootstrap}")
+        self.score_function_return = str(self.focus_config.get("score_function_return", "to_go"))
+        if self.score_function_return not in ("to_go", "window"):
+            raise ValueError(f"score_function_return must be to_go or window, got {self.score_function_return}")
         if self.actor_grad_estimator not in ("pathwise", "score_function"):
             raise ValueError(f"Invalid actor_grad_estimator: {self.actor_grad_estimator}")
         # Ordered-alignment (soft-DTW) alternative to the Sinkhorn coupling.
@@ -735,6 +738,15 @@ class FOCUS(SHAC):
             boot = (1.0 - done) * running + done * next_vs[i]
             G[i] = rewards[i] + self.gamma * boot
             running = G[i]
+        if self.score_function_return == "window":
+            # writer R50 (2): every step gets the complete discounted return of its window (from the window's first
+            # step, or from the first step after an episode boundary inside the window) plus the bootstrap, not its
+            # return-to-go: the transport reward of a step depends on later states through the coupling and the
+            # segment weights, so the return-to-go drops terms. Same critic baseline V(s_t).
+            start = G[0].clone()
+            for i in range(1, H):
+                start = torch.where(self.done_mask[i - 1].bool(), G[i], start)
+                G[i] = start
 
         with torch.no_grad():
             obs = {k: v.view(-1, *v.shape[2:]) for k, v in self.obs_buf.items()}

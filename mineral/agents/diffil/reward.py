@@ -41,6 +41,7 @@ def build_focus_loss(config, horizon_len, feature_dim, device):
             marginal_rho=None if rho in (None, "null", "none") else float(rho),
             marginal_side=get("loss_ot_marginal_side", "both"),
             step_cost=step_cost,
+            segment_offset=bool(get("loss_ot_segment_offset", False)),  # writer R50 (1)
         )
     elif loss_type in ("softdtw", "softdtw_subseq"):
         subseq = loss_type == "softdtw_subseq"

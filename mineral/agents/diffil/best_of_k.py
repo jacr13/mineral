@@ -219,11 +219,19 @@ class OTSinkhornCriterion(BestOfKCriterion):
         marginal_rho: Optional[float] = None,
         marginal_side: str = "both",
         step_cost: str = "legacy",
+        segment_offset: bool = False,
     ):
         super().__init__()
         if step_cost not in ("legacy", "expected"):
             raise ValueError(f"Invalid step_cost: {step_cost}")
+        if segment_offset and (step_cost != "expected" or cost_type != "cosine" or marginal_rho is not None):
+            raise ValueError("segment_offset needs the cosine ground cost, expected step costs and balanced OT")
         self.step_cost = step_cost
+        # writer R50 (1): stationary-relative cost. Each step cost of candidate segment k gets + ||mean_t u_kt||, the
+        # norm of the mean unit direction of the segment's states. A body that holds one state u has cost
+        # 1 - <u, mean_t u_kt> >= 1 - ||mean_t u_kt|| on every step, so with the offset its cost is at least 1 against
+        # every segment; a moving trajectory need not be. The coupling is unchanged (the offset is added after it).
+        self.segment_offset = bool(segment_offset)
         self.marginal_side = marginal_side
         self.eps = eps
         self.iters = iters
@@ -280,6 +288,9 @@ class OTSinkhornCriterion(BestOfKCriterion):
             # cost of step t's match (index-wise matching is the special case P = I / T), and the window score is
             # the mean over steps. Every criterion then reports per-step costs in the unit of the ground cost.
             plan_costs = plan_costs * T
+            if self.segment_offset:
+                unit = exp_f / (exp_f.norm(dim=-1, keepdim=True) + 1e-8)  # [B, K, T, d]
+                plan_costs = plan_costs + unit.mean(dim=2).norm(dim=-1, keepdim=True)  # + [B, K, 1]
             Lk = plan_costs.mean(dim=-1)
         else:
             Lk = plan_costs.sum(dim=-1)  # [B, K]

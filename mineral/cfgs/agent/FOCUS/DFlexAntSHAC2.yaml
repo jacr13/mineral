@@ -15,6 +15,7 @@ focus:
     path: ""
     n_trajs: 10
     subsample_factor: 1 # 1 means no subsampling, >1 means subsample by this factor
+    max_len: null # keep only the first max_len steps of each demonstration (writer R50 (3)); null = whole
 
   input_type: state # state | state_state
   loss_ot_cost_type: l2 # l2 | huber | cosine
@@ -30,6 +31,8 @@ focus:
   # score_function = same objective/reward/critic, REINFORCE estimator.
   actor_grad_estimator: pathwise
   actor_bootstrap: next_state # value after the last action (SHAC); as_run = the objective of the runs up to 22e2055
+  score_function_return: to_go # score-function estimator: to_go (return-to-go) or window (writer R50 (2))
+  loss_ot_segment_offset: false # transport cost + ||mean unit direction|| of each segment (writer R50 (1))
   loss_sub_window: null # transport cost on sub-windows of this many steps (must divide the horizon); null = the whole window
   # null = balanced OT (uniform marginals). A float relaxes them
   # (unbalanced OT), so unmatched agent states need not be coupled.

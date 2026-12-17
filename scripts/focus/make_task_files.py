@@ -295,6 +295,14 @@ F_ARMS['f_fix_r49_a3'] = dict(F_ARMS['f_fix_ot'], imitation_loss_type='segment_c
 for _w in (1, 4, 16):
     F_ARMS[f'f_fix_win{_w}'] = dict(F_ARMS['f_fix_ot'], loss_sub_window=_w)
 F_ARMS['f_fix_noalign_demos1'] = dict(F_ARMS['f_fix_noalign'], _n_trajs=1)
+# writer R50, confirmed by Joao 2026-12-17 ("yes go ahead"); from the independent review of 17 Dec.
+# (1) stationary-relative transport cost: + ||mean unit direction|| of each candidate segment, after the coupling
+F_ARMS['f_fix_r50_off'] = dict(F_ARMS['f_fix_ot'], loss_ot_segment_offset=True)
+# (2) the score-function arm of the paper with every step credited the full window return (not the return-to-go)
+F_ARMS['f_fix_r50_sfwin_lr2e-4'] = dict(F_ARMS['f_fix_ab_score_function_lr2e-4'], score_function_return='window')
+# (3) one demonstration cut to its first 64 / 128 / 256 steps (the left end of the demonstrations axis)
+for _l in (64, 128, 256):
+    F_ARMS[f'f_fix_r50_len{_l}'] = dict(F_ARMS['f_fix_demos1'], _max_len=_l)
 # writer R40 (3): the same three rewards with the reward state-gradient diagnostic logged every 25 epochs (logging only)
 F_ARMS['f_fix_diag_ot'] = dict(F_ARMS['f_fix_ot'], diag_reward_grad_every=25)
 F_ARMS['f_fix_diag_gp10'] = dict(F_ARMS['f_fix_adv_gp10'], diag_reward_grad_every=25)
@@ -408,6 +416,7 @@ def task_file(batch, task, arm):
         focus['input_type'] = 'state_state'
     change = dict(ARMS[arm])
     n_trajs = change.pop('_n_trajs', 8)
+    max_len = change.pop('_max_len', None)  # writer R50 (3): keep the first max_len steps of each demonstration
     agent_name = change.pop('_agent', 'FOCUS/DFlexAntSAPO')
     shac_extra = change.pop('_shac', {})
     if change.pop('_positions', False):
@@ -424,7 +433,8 @@ def task_file(batch, task, arm):
                 raise ValueError(f'{arm}: {k} is a first-order setting and cannot change in a zeroth-order arm')
         if shac_extra:
             raise ValueError(f'{arm}: _shac settings do not apply to {agent_name}')
-    focus = dict(demos=dict(path='experts/demos/' + demo, n_trajs=n_trajs), **focus)
+    focus = dict(demos=dict(path='experts/demos/' + demo, n_trajs=n_trajs, **({'max_len': max_len} if max_len else {})),
+                 **focus)
     agent = dict(
         name=agent_name,
         ckpt_every=-1,  # no periodic checkpoints: final.pth (= at budget) only

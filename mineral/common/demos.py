@@ -3,7 +3,7 @@ import os
 import torch
 
 
-def get_demos(device, path="", n_trajs=None, subsample_factor=1):
+def get_demos(device, path="", n_trajs=None, subsample_factor=1, max_len=None):
     """Load and optionally subsample demonstration data from a given path.
 
     Args:
@@ -12,6 +12,8 @@ def get_demos(device, path="", n_trajs=None, subsample_factor=1):
         n_trajs (int): Number of demonstration trajectories to load.
         subsample_factor (int): Factor for time subsampling (dim=1).
             1 = no subsampling; >1 keeps every nth step with a random start.
+        max_len (int or None): keep only the first max_len steps of every trajectory (writer R50 (3), short
+            demonstrations); None keeps them whole. Applied after subsampling.
 
     Returns:
         dict: keys include "obs", optional "next_obs", "act", "done", "rew",
@@ -45,9 +47,15 @@ def get_demos(device, path="", n_trajs=None, subsample_factor=1):
         subs = [t[:min_len, ...] for t in subs]
         return torch.stack(subs, dim=0)
 
+    max_len = None if max_len in (None, "null", "none") else int(max_len)
+
     def slice_and_subsample(t):
         t = _slice(t.to(device))
-        return _subsample(t) if subsample_factor > 1 else t
+        t = _subsample(t) if subsample_factor > 1 else t
+        if max_len is not None and t.ndim >= 2:
+            assert t.shape[1] >= max_len, f"max_len {max_len} exceeds the demonstrations' {t.shape[1]} steps"
+            t = t[:, :max_len, ...]
+        return t
 
     def process_obs_like(x):
         if isinstance(x, dict):
