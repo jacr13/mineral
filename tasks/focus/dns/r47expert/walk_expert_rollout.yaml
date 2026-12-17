@@ -1,0 +1,8 @@
+# R47 (2) addition: the walking expert's rollouts with muscle activations, for its strip (the R45 (2) rollouts of
+# run fe96fc61 predate the activation recording). scripts/focus/dns_walk.py mode=rollout: the expert as trained
+# (fullbody_sapo_ep2000.pt of fe96fc61, attached as expert_in), 8 worlds from the task's starts, seed 4242.
+mode: rollout
+toml: mineral/cfgs/diffneusim/walk_x016p1_s4.toml
+ckpt: expert_in/fullbody_sapo_ep2000.pt
+out: /results/rollouts
+n: 8
