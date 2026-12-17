@@ -100,6 +100,7 @@ def main():
     ap.add_argument('--runtime', default='12h')
     ap.add_argument('--gpu_type', default=None)
     ap.add_argument('--cluster', default=None, help='supervisor cluster (bamboo, yggdrasil); default baobab')
+    ap.add_argument('--partition', default=None, help='Slurm partition(s) (spawner --partition); default: by runtime')
     ap.add_argument('--gpu_constraint', default='COMPUTE_TYPE_TURING|COMPUTE_TYPE_AMPERE',
                     help='Slurm --constraint; Bamboo: COMPUTE_TYPE_AMPERE (RTX 3090, A100), Yggdrasil: '
                     'COMPUTE_TYPE_TURING (Titan RTX)')
@@ -167,6 +168,8 @@ def main():
             cmd += ['--gpu_type', args.gpu_type]
         if args.cluster:
             cmd += ['--cluster', args.cluster]
+        if args.partition:
+            cmd += ['--partition', args.partition]
         for a in args.attach_input:
             cmd += ['--attach_input', a]
         spec = PACK_TM.get(task) if arm.endswith('__tm') and task in PACK_TM else PACK.get(task)
