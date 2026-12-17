@@ -30,6 +30,7 @@ focus:
   # score_function = same objective/reward/critic, REINFORCE estimator.
   actor_grad_estimator: pathwise
   actor_bootstrap: next_state # value after the last action (SHAC); as_run = the objective of the runs up to 22e2055
+  loss_sub_window: null # transport cost on sub-windows of this many steps (must divide the horizon); null = the whole window
   # null = balanced OT (uniform marginals). A float relaxes them
   # (unbalanced OT), so unmatched agent states need not be coupled.
   loss_ot_marginal_rho: null
