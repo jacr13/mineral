@@ -160,7 +160,14 @@ class FOCUS(SHAC):
             # no alignment: step t of the agent window is matched to step t of the candidate segment, with the
             # configured ground cost (the same cost as the aligned variants)
             self.imitation_loss_type = "cosine" if self.loss_ot_cost_type == "cosine" else "l2"
-        if self.imitation_loss_type in ["ot", "l2", "cosine", "softdtw", "softdtw_subseq", "orca"]:
+        # writer R49 (C): the transport reward on sub-windows of W states inside the unchanged rollout (the T steps are
+        # cut into T / W consecutive sub-windows, each matched to K expert segments of length W); None = W = T
+        _w = self.focus_config.get("loss_sub_window", None)
+        self.loss_sub_window = None if _w in (None, "null", "none") or int(_w) == self.horizon_len else int(_w)
+        if self.loss_sub_window is not None and self.horizon_len % self.loss_sub_window:
+            raise ValueError(f"loss_sub_window {self.loss_sub_window} must divide the horizon {self.horizon_len}")
+        self._a1_transport = None
+        if self.imitation_loss_type in ["ot", "l2", "cosine", "softdtw", "softdtw_subseq", "orca", "segment_chamfer_cosine"]:
             obs_dim = self.num_obs
             if self.network_config.get("encoder", None) is not None:
                 obs_dim = self.encoder.out_dim
@@ -169,7 +176,20 @@ class FOCUS(SHAC):
             # one builder for FOCUS and its zeroth-order variants (reward.build_focus_loss)
             cfg = dict(self.focus_config)
             cfg["imitation_loss_type"] = self.imitation_loss_type
-            self.loss_fn = build_focus_loss(cfg, self.horizon_len, obs_dim, self.device)
+            self.loss_fn = build_focus_loss(cfg, self.loss_sub_window or self.horizon_len, obs_dim, self.device)
+        elif self.imitation_loss_type == "nearest_cosine":  # writer R49 (a2)
+            from .chamfer_loss import NearestCosinePooled
+
+            self.loss_fn = NearestCosinePooled()
+        elif self.imitation_loss_type == "chamfer_pooled_scaled":  # writer R49 (a1)
+            from .chamfer_loss import ScaledChamferPooled
+
+            self.loss_fn = ScaledChamferPooled(alpha=float(self.focus_config.get("loss_chamfer_alpha", 1.0)),
+                                               momentum=float(self.focus_config.get("loss_chamfer_momentum", 0.99)))
+            obs_dim = len(self.loss_feature_dims) if self.loss_feature_dims is not None else self.num_obs
+            cfg = dict(self.focus_config)
+            cfg["imitation_loss_type"] = "ot"  # the transport cost of the main arm, for the one-off calibration
+            self._a1_transport = build_focus_loss(cfg, self.horizon_len, obs_dim, self.device)
         elif self.imitation_loss_type == "chamfer_pooled":  # ILD's pooled Chamfer cost per step (R32 (3))
             from .chamfer_loss import ChamferPooledPerStep
 
@@ -967,7 +987,23 @@ class FOCUS(SHAC):
             exp_z = exp_z[..., self.loss_feature_dims]
 
         self.timer.start("train/compute_actor_loss/loss_fn")
-        loss, info = self.loss_fn(obs_z, exp_z, sim_is_window=True)
+        if self._a1_transport is not None and self.loss_fn.scale is None:
+            # writer R49 (a1): before the first update, scale = median transport cost / median normalised cost on this
+            # first rollout; fixed from then on (logged as a1_scale)
+            with torch.no_grad():
+                _, t_info = self._a1_transport(obs_z, exp_z, sim_is_window=True)
+                norm, _ = self.loss_fn.normalised(obs_z, exp_z)
+                self.loss_fn.running_mean = None  # the running mean starts again with the training rollouts
+                self.loss_fn.scale = float(t_info["per_step_costs"].median() / norm.median().clamp_min(1e-12))
+            print(f"[R49 a1] calibration on the first rollout: scale = {self.loss_fn.scale:.6g}", flush=True)
+        if self.loss_sub_window is not None:
+            B, T, d = obs_z.shape
+            W = self.loss_sub_window
+            loss, info = self.loss_fn(obs_z.reshape(B * (T // W), W, d), exp_z, sim_is_window=True)
+            info["per_step_costs"] = info["per_step_costs"].reshape(B, T)
+            info.pop("transport_plans", None)
+        else:
+            loss, info = self.loss_fn(obs_z, exp_z, sim_is_window=True)
         self.timer.end("train/compute_actor_loss/loss_fn")
 
         if "per_step_costs" not in info:

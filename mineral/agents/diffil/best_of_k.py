@@ -706,6 +706,24 @@ class SequenceRegressionCriterion(BestOfKCriterion):
         return Lk, {"per_step_costs": per_step_costs}
 
 
+class SegmentChamferCosineCriterion(BestOfKCriterion):
+    """Writer R49 (a3): the two-sided set distance between the agent window and each expert segment with the cosine
+    ground cost, no alignment and no plan: each agent step to its nearest segment state (deviation) plus each segment
+    state to its nearest agent step (coverage, credited to that step). per_step_t = dev_t + sum_{s: argmin_t D = t}
+    cov_s, so that mean_t per_step = mean deviation + mean coverage (T = L). sim_f [B, T, d], exp_f [B, K, L, d]."""
+
+    def forward(self, sim_f, exp_f):
+        B, K, L, d = exp_f.shape
+        T = sim_f.shape[1]
+        X = sim_f.unsqueeze(1).expand(B, K, T, d).reshape(B * K, T, d)
+        D = pairwise_cosine_distance(X, exp_f.reshape(B * K, L, d))  # [BK, T, L]
+        dev = D.min(dim=2).values  # [BK, T]
+        cov, arg = D.min(dim=1)  # [BK, L]
+        cov_t = torch.zeros_like(dev).scatter_add_(1, arg, cov) * (T / L)
+        per_step = (dev + cov_t).view(B, K, T)
+        return per_step.mean(dim=2), {"per_step_costs": per_step}
+
+
 class SequenceCosineCriterion(BestOfKCriterion):
     def forward(self, sim_f, exp_f):
         # normalize on feature dim

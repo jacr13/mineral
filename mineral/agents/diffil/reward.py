@@ -8,6 +8,7 @@ from .best_of_k import (
     ORCACriterion,
     OTSinkhornCriterion,
     SequenceCosineCriterion,
+    SegmentChamferCosineCriterion,
     SequenceRegressionCriterion,
     SoftDTWCriterion,
 )
@@ -65,6 +66,8 @@ def build_focus_loss(config, horizon_len, feature_dim, device):
         criterion = SequenceRegressionCriterion(use_huber=False, reduction="mean")
     elif loss_type == "cosine":
         criterion = SequenceCosineCriterion()
+    elif loss_type == "segment_chamfer_cosine":  # writer R49 (a3)
+        criterion = SegmentChamferCosineCriterion()
     else:
         raise NotImplementedError(f"Unsupported FOCUS imitation loss: {loss_type}")
 

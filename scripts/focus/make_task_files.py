@@ -284,6 +284,16 @@ for _n in (2, 4, 16):
     F_ARMS[f'f_fix_adv_sn_demos{_n}'] = dict(F_ARMS['f_fix_adv_sn'], _n_trajs=_n)
 # writer R48 (2): the two other alignments with one demonstration (paired against f_fix_demos1__anneal)
 F_ARMS['f_fix_dtw_demos1'] = dict(F_ARMS['f_fix_dtw'], _n_trajs=1)
+# writer R49 (A), confirmed by Joao 2026-12-17: the nearest-state reward with an unsaturated map, the learner of
+# f_fix_ot unchanged. a1: the control's pooled two-sided cost / its running mean x a constant set on the first rollout
+# (median transport cost / median normalised cost); a2: cosine distance to the nearest pooled expert state, no coverage;
+# a3: the two-sided cosine set distance on the usual K expert segments (no alignment, no plan)
+F_ARMS['f_fix_r49_a1'] = dict(F_ARMS['f_fix_ot'], imitation_loss_type='chamfer_pooled_scaled')
+F_ARMS['f_fix_r49_a2'] = dict(F_ARMS['f_fix_ot'], imitation_loss_type='nearest_cosine')
+F_ARMS['f_fix_r49_a3'] = dict(F_ARMS['f_fix_ot'], imitation_loss_type='segment_chamfer_cosine')
+# writer R49 (C): the transport reward on sub-windows of W states inside the unchanged 32-step rollout
+for _w in (1, 4, 16):
+    F_ARMS[f'f_fix_win{_w}'] = dict(F_ARMS['f_fix_ot'], loss_sub_window=_w)
 F_ARMS['f_fix_noalign_demos1'] = dict(F_ARMS['f_fix_noalign'], _n_trajs=1)
 # writer R40 (3): the same three rewards with the reward state-gradient diagnostic logged every 25 epochs (logging only)
 F_ARMS['f_fix_diag_ot'] = dict(F_ARMS['f_fix_ot'], diag_reward_grad_every=25)

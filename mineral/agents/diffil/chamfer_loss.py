@@ -91,3 +91,54 @@ class ChamferPooledPerStep(nn.Module):
             costs.append(self.scale * (dev + self.alpha * cov_t))
         per_step = torch.cat(costs)
         return per_step.mean(), {"per_step_costs": per_step}
+
+
+class NearestCosinePooled(nn.Module):
+    """Writer R49 (a2): the simplest "be in a pose near the expert's" cost. For each agent step, the cosine distance
+    (1 - cos, in [0, 2]; the ground cost of the transport reward) to its nearest state of the pooled demonstrations;
+    no coverage term, no segments. sim_f [B, T, d], exp_f [N, L, d] -> per-step costs [B, T]."""
+
+    def __init__(self, chunk=16, eps=1e-8):
+        super().__init__()
+        self.chunk, self.eps = int(chunk), float(eps)
+
+    def forward(self, sim_f, exp_f, **kwargs):
+        Y = exp_f.reshape(-1, exp_f.shape[-1])
+        Y = Y[torch.isfinite(Y).all(-1)]
+        Yn = Y / (Y.norm(dim=-1, keepdim=True) + self.eps)
+        costs = []
+        for b0 in range(0, sim_f.shape[0], self.chunk):
+            X = sim_f[b0:b0 + self.chunk]
+            Xn = X / (X.norm(dim=-1, keepdim=True) + self.eps)
+            costs.append(1.0 - (Xn @ Yn.T).max(dim=-1).values)  # [c, T]: nearest = highest cosine
+        per_step = torch.cat(costs)
+        return per_step.mean(), {"per_step_costs": per_step}
+
+
+class ScaledChamferPooled(nn.Module):
+    """Writer R49 (a1): the nearest-state control's cost (ChamferPooledPerStep: ILD's two-sided pooled nearest-
+    neighbour cost, squared Euclidean per dimension) divided by its running mean (exponential, momentum, over each
+    rollout's mean cost; a constant for the gradient) and multiplied by a constant `scale`, so that its typical size is
+    that of the transport cost instead of saturating the reward map. `scale` is set once, before the first update
+    (FOCUS calls `calibrate` on the first rollout: median transport cost / median normalised cost there), then fixed."""
+
+    def __init__(self, alpha=1.0, momentum=0.99):
+        super().__init__()
+        self.base = ChamferPooledPerStep(alpha=alpha, scale=1.0)
+        self.momentum = float(momentum)
+        self.running_mean = None
+        self.scale = None
+
+    def normalised(self, sim_f, exp_f):
+        _, info = self.base(sim_f, exp_f)
+        raw = info["per_step_costs"]
+        m = raw.detach()[torch.isfinite(raw.detach())].mean()
+        self.running_mean = m if self.running_mean is None else self.momentum * self.running_mean + (1 - self.momentum) * m
+        return raw / self.running_mean.clamp_min(1e-12), raw
+
+    def forward(self, sim_f, exp_f, **kwargs):
+        norm, raw = self.normalised(sim_f, exp_f)
+        assert self.scale is not None, "ScaledChamferPooled: call calibrate() on the first rollout before training"
+        per_step = self.scale * norm
+        return per_step.mean(), {"per_step_costs": per_step, "a1_raw_mean": raw.detach().mean(),
+                                 "a1_running_mean": self.running_mean.detach(), "a1_scale": torch.tensor(self.scale)}
