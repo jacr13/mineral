@@ -43,6 +43,13 @@ def expert():
     return E
 
 
+def local(run_id, name):
+    """A run's result file: the supervisor's local copy, else the small files kept in results/data/r47_cache (the
+    local copies of finished runs are released to save disk)."""
+    p = os.path.join(RESULTS, run_id, 'results', name)
+    return p if os.path.exists(p) else os.path.join(DATA, 'r47_cache', run_id, 'results', name)
+
+
 def boot(x, rng, n=10000):
     x = np.asarray(x, float)
     if len(x) < 2:
@@ -71,8 +78,8 @@ def main():
         for n, r in sorted(rows, key=lambda x: int(x[1]['seed'])):
             if n not in replay:
                 continue
-            p = os.path.join(RESULTS, replay[n], 'results', 'replay.json')
-            s = os.path.join(RESULTS, r['train_run'], 'results', 'scores.json')
+            p = local(replay[n], 'replay.json')
+            s = local(r['train_run'], 'scores.json')
             if not (os.path.exists(p) and os.path.exists(s)):
                 continue
             d = json.load(open(p))['ckpt/final.pth']['deterministic']
@@ -89,8 +96,8 @@ def main():
             per.append(dict(seed=int(r['seed']), dist=dist / E['dist'], speed=d['speed_2nd_half'] / E['speed'],
                             period=period / E['period'], full=d['full_frac'], ret=ret / E['det'], beh=beh))
         if len(per) < n_exp:
-            md.append(f'| {label} | {len(per)} of {n_exp} | (incomplete) | | | | | |')
-            continue
+            raise SystemExit(f'{arm}: {len(per)} of {n_exp} seeds have their files (fetch them into '
+                             f'results/data/r47_cache); nothing written')
         cell = {}
         for k in ('dist', 'speed', 'period', 'full', 'ret'):
             x = [p[k] for p in per if np.isfinite(p[k])]
