@@ -60,7 +60,7 @@ CALIBERS = [
 SBATCH_GPU = "#SBATCH --gres=gpu:{gpu_type}1{extra_gpu_params}"
 SBATCH_GPU_MEMORY = ",VramPerGpu:{gpu_memory}G"
 SBATCH_CONSTRAINT = "#SBATCH --constraint={gpu_constraint}"
-BAOBAB_EXCLUDE = "#SBATCH --exclude=gpu047,gpu051"
+BAOBAB_EXCLUDE = "#SBATCH --exclude=gpu019,gpu047,gpu051"  # gpu019: a CUDA launch failure and a 10 h hang on 17-18 Dec (Joao: exclude)
 
 _SHELL_QUOTE_CHARS = {"|", "&", ";", ">", "<"}
 
