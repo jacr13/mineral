@@ -48,6 +48,10 @@ POSITION_DIMS = {
     # velocities, no previous action); dflex/envs/humanoid.py obs = [height, quat 1:5, lin vel 5:8, ang vel 8:11,
     # joint_q 11:32, joint_qd 32:53, up 53, heading 54, actions 55:76]
     'humanoid': [0, 1, 2, 3, 4] + list(range(11, 32)) + [53, 54],
+    # writer R52 (Joao 2026-12-18: "do it also for ant and snu"), fixed before any run by the rule of Humanoid above:
+    # dflex/envs/snu_humanoid.py obs (MTU actuations, 53) = [height 0, quat 1:5, lin vel 5:8, ang vel 8:11,
+    # joint_q 11:33, joint_qd 33:51, up 51, heading 52]: height, rotation, the 22 joint angles, up, heading
+    'snu_humanoid': [0, 1, 2, 3, 4] + list(range(11, 33)) + [51, 52],
 }
 # writer R43 (1) "a subset of the body", fixed 10 Dec before any run: the root (position / orientation / velocity) and
 # the end effectors' joints (angle and velocity). Hopper: obs = joint_q[1:] (height, pitch, thigh, leg, foot) + joint_qd
