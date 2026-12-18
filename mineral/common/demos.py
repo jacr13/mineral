@@ -3,7 +3,7 @@ import os
 import torch
 
 
-def get_demos(device, path="", n_trajs=None, subsample_factor=1, max_len=None):
+def get_demos(device, path="", n_trajs=None, subsample_factor=1, max_len=None, trim_start=None):
     """Load and optionally subsample demonstration data from a given path.
 
     Args:
@@ -14,6 +14,9 @@ def get_demos(device, path="", n_trajs=None, subsample_factor=1, max_len=None):
             1 = no subsampling; >1 keeps every nth step with a random start.
         max_len (int or None): keep only the first max_len steps of every trajectory (writer R50 (3), short
             demonstrations); None keeps them whole. Applied after subsampling.
+        trim_start (int or None): drop the first trim_start steps of every trajectory (writer R54: the demonstrations
+            without the expert's start from rest); applied before max_len, so max_len counts from the new start.
+            Every trajectory must run past the cut (its first done after it).
 
     Returns:
         dict: keys include "obs", optional "next_obs", "act", "done", "rew",
@@ -48,10 +51,17 @@ def get_demos(device, path="", n_trajs=None, subsample_factor=1, max_len=None):
         return torch.stack(subs, dim=0)
 
     max_len = None if max_len in (None, "null", "none") else int(max_len)
+    trim_start = None if trim_start in (None, "null", "none", 0) else int(trim_start)
+    if trim_start is not None:
+        d0 = demos_raw["done"][:n_trajs]
+        first = torch.where(d0.any(1), (d0 == 1).float().argmax(1), torch.full_like(d0[:, 0], d0.shape[1]).long())
+        assert int(first.min()) > trim_start, f"trim_start {trim_start}: a demonstration ends at step {int(first.min())}"
 
     def slice_and_subsample(t):
         t = _slice(t.to(device))
         t = _subsample(t) if subsample_factor > 1 else t
+        if trim_start is not None and t.ndim >= 2:
+            t = t[:, trim_start:, ...]
         if max_len is not None and t.ndim >= 2:
             assert t.shape[1] >= max_len, f"max_len {max_len} exceeds the demonstrations' {t.shape[1]} steps"
             t = t[:, :max_len, ...]

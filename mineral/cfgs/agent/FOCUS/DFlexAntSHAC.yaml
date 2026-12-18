@@ -16,6 +16,7 @@ focus:
     n_trajs: 10
     subsample_factor: 1 # 1 means no subsampling, >1 means subsample by this factor
     max_len: null # keep only the first max_len steps of each demonstration (writer R50 (3)); null = whole
+    trim_start: null # drop the first trim_start steps of each demonstration (writer R54); null = none
 
   input_type: state # state | state_state
   loss_ot_cost_type: l2 # l2 | huber | cosine

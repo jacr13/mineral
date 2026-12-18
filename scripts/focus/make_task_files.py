@@ -307,6 +307,10 @@ F_ARMS['f_fix_r50_sfwin_lr2e-4'] = dict(F_ARMS['f_fix_ab_score_function_lr2e-4']
 # (3) one demonstration cut to its first 64 / 128 / 256 steps (the left end of the demonstrations axis)
 for _l in (64, 128, 256):
     F_ARMS[f'f_fix_r50_len{_l}'] = dict(F_ARMS['f_fix_demos1'], _max_len=_l)
+# writer R54: a2 (nearest of all pooled states) on demonstrations without their first / last 50 steps (matched in data;
+# the first 8 SNU demonstrations all run the full 1000 steps, so 'last 50' = the first 950)
+F_ARMS['f_fix_r49_a2_trim50start'] = dict(F_ARMS['f_fix_r49_a2'], _trim_start=50)
+F_ARMS['f_fix_r49_a2_trim50end'] = dict(F_ARMS['f_fix_r49_a2'], _max_len=950)
 # writer R51 (K), confirmed by Joao 2026-12-18: the W = 1 arm of R49 (C) with K = 1 / 4 expert segments (K = 8 is f_fix_win1)
 for _k in (1, 4):
     F_ARMS[f'f_fix_win1_k{_k}'] = dict(F_ARMS['f_fix_win1'], loss_best_of_k_k=_k)
@@ -429,6 +433,7 @@ def task_file(batch, task, arm):
     change = dict(ARMS[arm])
     n_trajs = change.pop('_n_trajs', 8)
     max_len = change.pop('_max_len', None)  # writer R50 (3): keep the first max_len steps of each demonstration
+    trim_start = change.pop('_trim_start', None)  # writer R54: drop the first trim_start steps of each demonstration
     agent_name = change.pop('_agent', 'FOCUS/DFlexAntSAPO')
     shac_extra = change.pop('_shac', {})
     if change.pop('_positions', False):
@@ -445,7 +450,8 @@ def task_file(batch, task, arm):
                 raise ValueError(f'{arm}: {k} is a first-order setting and cannot change in a zeroth-order arm')
         if shac_extra:
             raise ValueError(f'{arm}: _shac settings do not apply to {agent_name}')
-    focus = dict(demos=dict(path='experts/demos/' + demo, n_trajs=n_trajs, **({'max_len': max_len} if max_len else {})),
+    focus = dict(demos=dict(path='experts/demos/' + demo, n_trajs=n_trajs, **({'max_len': max_len} if max_len else {}),
+                            **({'trim_start': trim_start} if trim_start else {})),
                  **focus)
     agent = dict(
         name=agent_name,
