@@ -83,10 +83,14 @@ def trainer(a):
 
     from mineral.envs import diffneusim_bodies
 
-    diffneusim_bodies.apply()
     out = pathlib.Path(a.out)
     task = Task.load(str(a.toml))
     s, _ = task.resolved(out=out / "_settings", refs=None, case=None, init=None)
+    from diffneusim import options as engine_options
+
+    # the engine options (the body's build) before apply() imports env14, as Task.run sets them before its trainer
+    engine_options.set(**{k: v for k, v in s.items() if k in engine_options.ENGINE_OPTIONS})
+    diffneusim_bodies.apply()
     over = {k: v for k, v in diffneusim_bodies.resolve(dict(s)).items() if s.get(k) != v}
     print(f"[dns_walk] trainer {pathlib.Path(a.toml).name}: settings resolved in this checkout: {over}", flush=True)
     task.with_settings(**over).run(str(out), case=None, refs=None, init=None)
@@ -113,11 +117,11 @@ def gate(a):
 
     from mineral.envs import diffneusim_bodies
 
+    body, n, steps = a.body, int(a.get("n", 8)), int(a.get("steps", 50))
+    m = dn.Model.load(body)  # sets the body's build (D16_BODY) before apply() imports env14
     diffneusim_bodies.apply()
     from diffneusim_experiments.rl import mirror_symmetry
 
-    body, n, steps = a.body, int(a.get("n", 8)), int(a.get("steps", 50))
-    m = dn.Model.load(body)
     qp, qs, vp, vs, mp = (torch.as_tensor(x, device="cuda") for x in load_maps(m.model_path))
     print(f"[gate] {body}: maps from {mirror_symmetry.LEARN_ROOT}, nq {m.nq} nv {m.nv} muscles {m.nmus}", flush=True)
     assert (len(qp), len(vp), len(mp)) == (m.nq, m.nv, m.nmus), (len(qp), len(vp), len(mp))

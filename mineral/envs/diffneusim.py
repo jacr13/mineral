@@ -221,10 +221,10 @@ def _make_walk_env(config, env_cfg, num_envs, horizon, task_toml):
     from diffneusim_experiments._paths import LEARN_ROOT
 
     out_dir = pathlib.Path(config.get("logdir", "workdir")) / "diffneusim"
+    settings = _apply_settings(str(pathlib.Path(task_toml).resolve()), None, out_dir, overrides)
     from mineral.envs import diffneusim_bodies
 
-    diffneusim_bodies.apply()  # the arm bodies' walking-reward addresses and mirror maps (no change on M290C-SRC)
-    settings = _apply_settings(str(pathlib.Path(task_toml).resolve()), None, out_dir, overrides)
+    diffneusim_bodies.apply()  # after the settings (the body's build); the arm bodies' reward addresses, mirror maps, M356 law
     assert settings.get("DN_TASKWALK") == "1", "task_file must be a walking task (DN_TASKWALK=1)"
 
     from diffneusim_experiments.env import env14
