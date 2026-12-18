@@ -16,6 +16,13 @@ body, and the release ships them for some bodies only:
     own Geyer twins (G356-SRC, G416), whose 290 shared muscles have exactly the armless twin's masses, and the same 80 leg
     factors (bodies/wang_mass_volume_<twin>.json: the release's file with its model name changed): the legs and trunk
     weigh what they weigh on M290, the arms add their own muscles.
+The engine build the release registers for M356C-SRC (a944653edd64) was derived from its Geyer twin G356-SRC, and env14's
+foot-contact setup (E0_ENV14_GROUND14 / KINLATCH, on in walking, which the release never ran on this body) refuses a law
+whose source file is not the env's body. The two bodies' kinematics (every body's name, joint, axis, position, orientation
+and mass) are identical (checked by dns_mirror_maps.py), and the engine already runs M356C-SRC on this law; apply() lets
+that one pairing through (the check stays for every other body and law).
+The trainer runs its eager loop (impl.eager, no captured window and no reset pool): the captured window reads the reset
+clip, which the keyframe start does not have; the release gates the two loops bitwise.
 The start state is the body's standing keyframe (D16_TW_RESET=keyframe) on all three bodies: the release's three walking
 starts (pose3_scone) are stored in the armless body's coordinates.
 
@@ -77,6 +84,36 @@ def apply():
     if 80 not in task_walk_reward._FULLBODY_NQ:
         task_walk_reward._FULLBODY_NQ = tuple(task_walk_reward._FULLBODY_NQ) + (80,)
     mirror_symmetry.LEARN_ROOT = mirror_dir()
+    _allow_m356_law()
+
+
+def _allow_m356_law():
+    """env14.Env14's law-source check, passed for M356C-SRC on its registered build's law (made from G356-SRC) only."""
+    from diffneusim_experiments.env import env14
+
+    if getattr(env14.Env14.__init__, "_bodies_patch", False):
+        return
+    orig = env14.Env14.__init__
+    m356, twin = BODIES["M356C-SRC"][0] + ".dnmodel", BODIES["M356C-SRC"][2] + ".dnmodel"
+
+    def init(self, env, *a, **k):
+        import json
+
+        from diffneusim.engine import d16_body
+
+        model = getattr(env, "model", None)
+        if model is not None and pathlib.Path(model).name == m356:
+            assert json.load(open(d16_body.LAW))["source"]["dnmodel"] == twin, d16_body.LAW
+            assert d16_body.TAG.startswith(BODIES["M356C-SRC"][1].split("_")[0]), d16_body.TAG
+            env.model = str(pathlib.Path(model).with_name(twin))  # read only by the law-source check in __init__
+            try:
+                return orig(self, env, *a, **k)
+            finally:
+                env.model = model
+        return orig(self, env, *a, **k)
+
+    init._bodies_patch = True
+    env14.Env14.__init__ = init
 
 
 def resolve(settings):

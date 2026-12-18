@@ -102,6 +102,11 @@ def main():
     lay = lambda b: ([(x["name"], x["joint"], x["qadr"], x["vadr"]) for x in read_model(body_info(b)["model"])["bodies"]],  # noqa: E731
                      [x["name"] for x in read_model(body_info(b)["model"])["muscles"]])
     assert lay("G356-SRC") == lay("M356C-SRC"), "G356-SRC and M356C-SRC differ in joints or muscles"
+    kin = lambda b: [(x["name"], x["joint"], np.round(np.asarray(x.get("axis") or 0, float), 12).tolist(),  # noqa: E731
+                      np.round(np.asarray(x.get("pos") or 0, float), 12).tolist(), np.round(np.asarray(x.get("quat") or 0, float), 12).tolist(),
+                      round(float(x.get("mass", 0.0)), 12)) for x in read_model(body_info(b)["model"])["bodies"]]
+    assert kin("G356-SRC") == kin("M356C-SRC"), "G356-SRC and M356C-SRC differ in kinematics or body masses"
+    print("G356-SRC and M356C-SRC: same joints, muscles, kinematics and body masses (the M356C build's law is from G356-SRC)")
     out = HERE / "mirror"
     out.mkdir(parents=True, exist_ok=True)
     for body in ("M290C-SRC", "M356C-SRC", "M416C-SRC"):
