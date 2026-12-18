@@ -15,6 +15,7 @@ DEMOS = {
     'ant': ROOT / 'experts/demos/DFlex_ant_demos128_return9318_len1000.pt',
     'humanoid': ROOT / 'experts/demos/DFlex_humanoid_demos128_return8116_len984.pt',
 }
+CARTPOLE = ROOT / 'experts/demos/DFlex_cartpoleswingup_demos128_return-286_len240.pt'
 DEV = 'cuda:0'
 
 
@@ -45,6 +46,22 @@ class MentorSimTests(unittest.TestCase):
                 rel = (pred - s1).norm(dim=-1) / (s1 - s).norm(dim=-1).clamp_min(1e-9)
                 self.assertLess(rel.median().item(), 1e-3, f'{env}: rel residual median {rel.median().item():.2e}')
                 self.assertEqual(step.counter.fwd, n)
+
+    @unittest.skipUnless(CARTPOLE.exists(), 'CartPole demos missing')
+    def test_cartpole_replay_across_angle_boundary(self):
+        # every transition of the 8 training demos, the worst one (not the median): the pole joint's spring sees the
+        # unwrapped angle, so a state read a full turn off gives a wrong step (results review of 18 Dec, V1)
+        d = torch.load(CARTPOLE, map_location=DEV, weights_only=False)
+        L = d['lengths'][:8]
+        valid = torch.arange(d['obs']['obs'].shape[1], device=DEV)[None] < L.to(DEV)[:, None]
+        s, s1, a = d['obs']['obs'][:8][valid], d['next_obs']['obs'][:8][valid], d['act'][:8][valid]
+        n = s.shape[0]
+        spec, step = self._step('cartpoleswingup', n)
+        th = torch.atan2(s[:, 2], s[:, 3])
+        self.assertGreater(int((th > 0).sum()), 0, 'no demo state beyond the principal branch: the test checks nothing')
+        pred = step(s, a.clamp(-1, 1), grad=False)
+        rel = (pred - s1).norm(dim=-1) / (s1 - s).norm(dim=-1).clamp_min(1e-9)
+        self.assertLess(rel.max().item(), 1e-3, f'worst rel residual {rel.max().item():.2e} over {n} transitions')
 
     def test_step_is_differentiable(self):
         spec, step = self._step('hopper', 64)

@@ -12,6 +12,8 @@ Ant and Humanoid observations end with the previous action. Those coordinates ar
 
 import inspect
 
+import math
+
 import torch
 
 from ...envs.dflex import DEFAULT_DFLEXENVS_KWARGS
@@ -145,17 +147,27 @@ class CheetahSpec(EnvSpec):
 class CartPoleSpec(EnvSpec):
     """Cart-pole swing-up: obs = [x, xdot, sin(theta), cos(theta), theta_dot], one force on the cart.
 
-    The map is exact (theta = atan2(sin, cos); the dynamics are 2pi-periodic in theta). The task is
-    not periodic: swing up from a random start, then balance.
+    The dynamics are NOT 2pi-periodic in theta: the pole joint of the URDF loader has a spring on the unwrapped
+    coordinate, so two angles a full turn apart give different steps. The observation holds sin and cos only, so the
+    angle is read in the fixed window [THETA_LO, THETA_LO + 2 pi) = [-1.75 pi, 0.25 pi): the env starts at
+    -pi + U(-pi/2, pi/2) and every demonstrated episode, unwrapped from its start, stays within [-1.50 pi, 0.06 pi]
+    (all 128 stored episodes), so the window gives every demonstrated state its simulator angle. A state outside the
+    window (a learner past 45 degrees beyond upright, or swung a full turn) is read a full turn off. The task is not
+    periodic: swing up from a random start, then balance.
     """
 
     env_name, obs_dim, act_dim, act_offset = 'cartpoleswingup', 5, 1, 0
+    THETA_LO = -1.75 * math.pi
 
     def act_scale(self, env, n):
         return env.action_strength
 
+    def angle(self, obs):
+        th = torch.atan2(obs[:, 2], obs[:, 3])
+        return self.THETA_LO + torch.remainder(th - self.THETA_LO, 2 * math.pi)
+
     def to_state(self, env, obs):
-        q = torch.stack([obs[:, 0], torch.atan2(obs[:, 2], obs[:, 3])], 1)
+        q = torch.stack([obs[:, 0], self.angle(obs)], 1)
         return q, torch.stack([obs[:, 1], obs[:, 4]], 1)
 
     def from_state(self, env, q, qd):

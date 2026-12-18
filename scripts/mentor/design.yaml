@@ -135,3 +135,11 @@ m4hum24:
   seeds: reported
   tasks: [humanoid]
   arms: [cheap-r24]
+
+# V1 (results review of 18 Dec): CartPole reruns after the pole-angle fix (mentor_sim CartPoleSpec reads the angle in
+# [-1.75 pi, 0.25 pi), the simulator's own branch for every demonstrated state). Replaces the CartPole rows of m3main
+# (cheap) and m4fact.
+m5cart:
+  seeds: reported
+  tasks: [cartpoleswingup]
+  arms: [cheap, cheap-rponly, cheap-track, cheap-track-rponly]
