@@ -34,6 +34,20 @@ ARMS = {'w32': ('f_fix_ot__anneal', 'p6rerun'), 'w1': ('f_fix_win1__anneal', 'p1
 LABEL = {'w32': 'W = 32, K = 8 (FOCUS)', 'w1': 'W = 1, K = 8', 'w4': 'W = 4, K = 8', 'w16': 'W = 16, K = 8',
          'w1k1': 'W = 1, K = 1', 'w1k4': 'W = 1, K = 4'}
 NAMES = {'hopper': 'Hopper', 'ant': 'Ant', 'humanoid': 'Humanoid', 'snu_humanoid': 'SNU Humanoid'}
+# --set r52 (writer R52): the positions-only reward on sub-windows and the robustness arms, with their pairs
+_P9 = {'hopper': 'p9inc', 'humanoid': 'p9inc', 'ant': 'p14pos', 'snu_humanoid': 'p14pos'}
+SETS = {
+    'r51': dict(arms=ARMS, label=LABEL, name='r51_motion', prefix='r51mot',
+                title="R51 (C) and (K): the reward's window W and the number of expert segments K"),
+    'r52': dict(arms={'w1': ('f_fix_win1__anneal', 'p11window'), 'posw1': ('f_fix_pos_win1__anneal', 'p14pos'),
+                      'posw2': ('f_fix_pos_win2__anneal', 'p14pos'), 'posw4': ('f_fix_pos_win4__anneal', 'p14pos'),
+                      'posw32': ('f_fix_ot_pos__anneal', _P9), 'posadv': ('f_fix_adv_sn_pos__anneal', _P9),
+                      'w1n2': ('f_fix_win1__anneal__n2', 'p14rob'), 'w1d1': ('f_fix_win1_demos1__anneal', 'p14rob')},
+                label={'w1': 'W = 1, K = 8 (all dims)', 'posw1': 'positions only, W = 1', 'posw2': 'positions only, W = 2',
+                       'posw4': 'positions only, W = 4', 'posw32': 'positions only, W = 32',
+                       'posadv': 'positions only, adversarial', 'w1n2': 'W = 1, sigma-2 demos', 'w1d1': 'W = 1, one demo'},
+                name='r52_motion', prefix='r52mot', title='R52: positions only on sub-windows, and the robustness of W = 1'),
+}
 SEEDS = (100, 200, 300, 400, 500)
 
 
@@ -41,7 +55,10 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--episodes', type=int, default=16)
     ap.add_argument('--threads', type=int, default=6)
+    ap.add_argument('--set', default='r51', choices=sorted(SETS))
+    ap.add_argument('--arms', nargs='*', default=None, help='only these short names (the table then reads the TSV of the rest)')
     a = ap.parse_args()
+    S = SETS[a.set]
     torch.set_num_threads(a.threads)
     from mineral.render.render_rollout import load_policy
 
@@ -53,7 +70,9 @@ def main():
         p_exp = float(np.nanmedian([period_steps(x) for x in demos]))
         rows += [dict(task=task, arm='expert', seed='', quantity='speed_raw', value=v_exp),
                  dict(task=task, arm='expert', seed='', quantity='stride_steps', value=p_exp)]
-        for short, (arm, _) in ARMS.items():
+        for short, (arm, _) in S['arms'].items():
+            if a.arms is not None and short not in a.arms:
+                continue
             for seed in SEEDS:
                 R = R42.Reward(ids[(task, arm, seed)])
                 env = R42.env_for(R.cfg, a.episodes, int(R.cfg.seed) + 12345, noterm=False)
@@ -68,24 +87,31 @@ def main():
                 q = dict(length=float(lens.float().mean()), exploded_episodes=float(sum(bad)), speed=speed, stride=stride)
                 rows += [dict(task=task, arm=short, seed=seed, quantity=k, value=v) for k, v in q.items()]
                 print(f'{task} {short} s{seed}: ' + ', '.join(f'{k} {v:.3f}' for k, v in q.items()), flush=True)
-    with open(os.path.join(table.DATA, 'r51_motion.tsv'), 'w') as f:
+    path = os.path.join(table.DATA, f"{S['name']}.tsv")
+    if a.arms is not None and os.path.exists(path):  # keep the other arms' rows
+        rows = [r for r in csv.DictReader(open(path), delimiter='\t') if r['arm'] not in a.arms and r['arm'] != 'expert'] + rows
+    with open(path, 'w') as f:
         w = csv.DictWriter(f, fieldnames=['task', 'arm', 'seed', 'quantity', 'value'], delimiter='\t')
         w.writeheader()
         w.writerows(rows)
-    summarize(rows)
+    summarize(rows, S)
 
 
-def summarize(rows):
+def summarize(rows, S=None):
+    S = S or SETS['r51']
+    ARMS, LABEL = S['arms'], S['label']
     agg = {}
     for r in rows:
         agg.setdefault((r['task'], r['arm'], r['quantity']), []).append(float(r['value']))
     for short, (arm, batch) in ARMS.items():
-        for r in csv.DictReader(open(os.path.join(table.DATA, f'snapshot_{batch}.tsv')), delimiter='\t'):
-            if r['arm'] == arm and r['task'] in TASKS and int(r['seed']) in SEEDS:
+        for b in sorted(set(batch.values())) if isinstance(batch, dict) else [batch]:
+          for r in csv.DictReader(open(os.path.join(table.DATA, f'snapshot_{b}.tsv')), delimiter='\t'):
+            if (r['arm'] == arm and r['task'] in TASKS and int(r['seed']) in SEEDS
+                    and (not isinstance(batch, dict) or batch[r['task']] == b)):
                 agg.setdefault((r['task'], short, 'score'), []).append(float(r['return_norm']))
     g = lambda *k: float(np.nanmean(agg[k])) if k in agg else float('nan')  # noqa: E731
     vals = {}
-    md = ['## R51 (C) and (K): the reward\'s window W and the number of expert segments K (seeds 100-500)', '',
+    md = [f"## {S['title']} (seeds 100-500)", '',
           'Score = protocol return / expert. Length, speed and stride from each final policy\'s own rollouts (16 '
           'episodes); speed and stride / the expert\'s (its eight clean demonstrations).', '',
           '| task | arm | score | length | speed / expert | stride / expert |', '|:-|:-|-:|-:|-:|-:|']
@@ -93,14 +119,14 @@ def summarize(rows):
         for short in ARMS:
             for q in ('score', 'length', 'speed', 'stride', 'exploded_episodes'):
                 if (t, short, q) in agg:
-                    vals[f'r51mot:{t}:{short}:{q}'] = f'{g(t, short, q):.2f}'
+                    vals[f"{S['prefix']}:{t}:{short}:{q}"] = f'{g(t, short, q):.2f}'
             md.append(f"| {NAMES[t]} | {LABEL[short]} | {g(t, short, 'score'):.3f} | {g(t, short, 'length'):.0f} | "
                       f"{g(t, short, 'speed'):.2f} | {g(t, short, 'stride'):.2f} |")
     ex = sum(v for (t, s, q), vs in agg.items() if q == 'exploded_episodes' for v in vs)
     md += ['', f'Episodes left out of speed and stride because their state blew up (CPU simulator): {ex:.0f}.']
-    open(os.path.join(table.TABLES, 'r51_motion.md'), 'w').write('\n'.join(md) + '\n')
-    with open(os.path.join(table.TABLES, 'r51_motion_values.tex'), 'w') as f:
-        f.write('% generated by scripts/focus/r51_motion.py (writer R51 (C), (K)); one definition per number\n')
+    open(os.path.join(table.TABLES, f"{S['name']}.md"), 'w').write('\n'.join(md) + '\n')
+    with open(os.path.join(table.TABLES, f"{S['name']}_values.tex"), 'w') as f:
+        f.write(f"% generated by scripts/focus/r51_motion.py --set {S['name'][:3]} (writer); one definition per number\n")
         f.write('\\providecommand{\\fv}[1]{\\csname fv@#1\\endcsname}\n')
         for k, v in vals.items():
             f.write(f'\\expandafter\\def\\csname fv@{k}\\endcsname{{{v}}}\n')
