@@ -86,11 +86,7 @@ def trainer(a):
     out = pathlib.Path(a.out)
     task = Task.load(str(a.toml))
     s, _ = task.resolved(out=out / "_settings", refs=None, case=None, init=None)
-    from diffneusim import options as engine_options
-
-    # the engine options (the body's build) before apply() imports env14, as Task.run sets them before its trainer
-    engine_options.set(**{k: v for k, v in s.items() if k in engine_options.ENGINE_OPTIONS})
-    diffneusim_bodies.apply()
+    diffneusim_bodies.apply()  # patches at import: the release's modules are imported by its own trainer, in its order
     over = {k: v for k, v in diffneusim_bodies.resolve(dict(s)).items() if s.get(k) != v}
     print(f"[dns_walk] trainer {pathlib.Path(a.toml).name}: settings resolved in this checkout: {over}", flush=True)
     task.with_settings(**over).run(str(out), case=None, refs=None, init=None)

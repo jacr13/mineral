@@ -30,7 +30,10 @@ apply() installs the table entry and the mirror maps' folder; it is idempotent a
 release already covers. resolve() turns '@mineral/...' setting values into paths in this checkout.
 """
 
+import importlib.abc
+import importlib.util
 import pathlib
+import sys
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 HERE = REPO / "mineral" / "cfgs" / "diffneusim" / "bodies"
@@ -76,24 +79,22 @@ def mirror_dir():
     return root
 
 
-def apply():
-    from diffneusim_experiments.rl import mirror_symmetry, task_walk_reward
-
-    if 80 not in task_walk_reward._DOF_MAPS:
-        task_walk_reward._DOF_MAPS[80] = dict(DOF_MAP_416)
-    if 80 not in task_walk_reward._FULLBODY_NQ:
-        task_walk_reward._FULLBODY_NQ = tuple(task_walk_reward._FULLBODY_NQ) + (80,)
-    mirror_symmetry.LEARN_ROOT = mirror_dir()
-    _allow_m356_law()
+def _patch_reward(mod):
+    if 80 not in mod._DOF_MAPS:
+        mod._DOF_MAPS[80] = dict(DOF_MAP_416)
+    if 80 not in mod._FULLBODY_NQ:
+        mod._FULLBODY_NQ = tuple(mod._FULLBODY_NQ) + (80,)
 
 
-def _allow_m356_law():
+def _patch_mirror(mod):
+    mod.LEARN_ROOT = mirror_dir()
+
+
+def _patch_env14(mod):
     """env14.Env14's law-source check, passed for M356C-SRC on its registered build's law (made from G356-SRC) only."""
-    from diffneusim_experiments.env import env14
-
-    if getattr(env14.Env14.__init__, "_bodies_patch", False):
+    if getattr(mod.Env14.__init__, "_bodies_patch", False):
         return
-    orig = env14.Env14.__init__
+    orig = mod.Env14.__init__
     m356, twin = BODIES["M356C-SRC"][0] + ".dnmodel", BODIES["M356C-SRC"][2] + ".dnmodel"
 
     def init(self, env, *a, **k):
@@ -113,7 +114,47 @@ def _allow_m356_law():
         return orig(self, env, *a, **k)
 
     init._bodies_patch = True
-    env14.Env14.__init__ = init
+    mod.Env14.__init__ = init
+
+
+_PATCHERS = {"diffneusim_experiments.rl.task_walk_reward": _patch_reward,
+             "diffneusim_experiments.rl.mirror_symmetry": _patch_mirror,
+             "diffneusim_experiments.env.env14": _patch_env14}
+
+
+class _Hook(importlib.abc.MetaPathFinder):
+    """Patches each module of _PATCHERS right after it is first imported, wherever the release imports it: apply() imports
+    nothing of the release itself, so its settings (read by some modules at import) and its one-run-per-process order hold."""
+
+    _busy = set()
+
+    def find_spec(self, name, path, target=None):
+        if name not in _PATCHERS or name in self._busy:
+            return None
+        self._busy.add(name)
+        try:
+            spec = importlib.util.find_spec(name)
+        finally:
+            self._busy.discard(name)
+        if spec is None or spec.loader is None:
+            return None
+        orig = spec.loader.exec_module
+
+        def exec_module(module):
+            orig(module)
+            _PATCHERS[name](module)
+
+        spec.loader.exec_module = exec_module
+        return spec
+
+
+def apply():
+    """Install the per-body patches: now on the modules already imported, at import on the others. Idempotent."""
+    for name, patch in _PATCHERS.items():
+        if name in sys.modules:
+            patch(sys.modules[name])
+    if not any(isinstance(h, _Hook) for h in sys.meta_path):
+        sys.meta_path.insert(0, _Hook())
 
 
 def resolve(settings):
