@@ -61,11 +61,13 @@ def train(a):
     toml = pathlib.Path(a.toml).resolve()
     out = pathlib.Path(a.logdir).resolve() / "expert"
     out.mkdir(parents=True, exist_ok=True)
-    if a.get("epochs") is not None:  # a copy of the task file with fewer epochs
+    edits = {k: int(a[k]) for k in ("epochs", "seed") if a.get(k) is not None}
+    if edits:  # a copy of the task file with another epoch count (smoke test) / training seed ([run] epochs, seed)
         txt = toml.read_text()
-        txt, k = re.subn(r"^epochs = \d+", f"epochs = {int(a.epochs)}", txt, flags=re.M)
-        assert k == 1, "no epochs line in the task file"
-        toml = out.parent / f"{toml.stem}_epochs{int(a.epochs)}.toml"
+        for k, v in edits.items():
+            txt, c = re.subn(rf"^{k} = \d+", f"{k} = {v}", txt, flags=re.M)
+            assert c == 1, f"no single {k} line in the task file"
+        toml = out.parent / (toml.stem + "".join(f"_{k}{v}" for k, v in edits.items()) + ".toml")
         toml.write_text(txt)
     # the trainer in its own process (its 512 worlds' memory and global settings end with it), with the patches
     subprocess.run([sys.executable, str(pathlib.Path(__file__).resolve()), "mode=trainer", f"toml={toml}", f"out={out}"], check=True)
