@@ -108,6 +108,8 @@ PARTS = {
                            **TRACK_GATE.get(task, {})},
     # AUDIT (reads the expert's actions): the first fit uses the stored expert actions; the mentor keeps the inverted ones
     'truelabels': {'invert.audit_true_actions': 'labels'},
+    # V5 (results review of 18 Dec): equal work per label, 20 plan iterations, no adaptive stop
+    'fix20': {'teacher.adaptive_tol': 0.0, 'teacher.iters': 20},
     # Step 4 of the run sheet (block G, without simulator gradients). s1fd: Stage I by forward differences, the
     # tested gradient-free Stage I of the TUTOR work (scripts/tutor/overrides.py: LM-fd, Humanoid and SNU fd then
     # Broyden); the mentor unchanged (4b)
