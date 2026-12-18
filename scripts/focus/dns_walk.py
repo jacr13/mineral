@@ -53,15 +53,102 @@ def ac_period(x, lo=0.4, hi=2.0):
 
 
 def train(a):
-    toml = str(pathlib.Path(a.toml).resolve())
+    """The release's trainer on the task file (mode=trainer, a subprocess: diffneusim_bodies.apply() holds for it, the arm
+    bodies' walking-reward addresses and mirror maps; '@mineral/' settings resolved in this checkout), then the rollouts of
+    its final checkpoint. epochs=N: a copy of the task file with N epochs (smoke test)."""
+    import re
+
+    toml = pathlib.Path(a.toml).resolve()
     out = pathlib.Path(a.logdir).resolve() / "expert"
     out.mkdir(parents=True, exist_ok=True)
-    subprocess.run([sys.executable, "-m", "diffneusim_experiments.run", toml, "--out", str(out)], check=True)
+    if a.get("epochs") is not None:  # a copy of the task file with fewer epochs
+        txt = toml.read_text()
+        txt, k = re.subn(r"^epochs = \d+", f"epochs = {int(a.epochs)}", txt, flags=re.M)
+        assert k == 1, "no epochs line in the task file"
+        toml = out.parent / f"{toml.stem}_epochs{int(a.epochs)}.toml"
+        toml.write_text(txt)
+    # the trainer in its own process (its 512 worlds' memory and global settings end with it), with the patches
+    subprocess.run([sys.executable, str(pathlib.Path(__file__).resolve()), "mode=trainer", f"toml={toml}", f"out={out}"], check=True)
     ckpts = sorted(out.rglob("*.pt"), key=lambda p: p.stat().st_mtime)
     assert ckpts, f"no checkpoint under {out}"
     print(f"[dns_walk] checkpoints: {[c.name for c in ckpts]}", flush=True)
     if a.get("rollout", True):  # the rollouts of the final checkpoint in the same job
-        rollout(OmegaConf.create(dict(toml=a.toml, ckpt=str(ckpts[-1]), out=str(out / "rollouts"), n=a.get("n", 128))))
+        rollout(OmegaConf.create(dict(toml=str(toml), ckpt=str(ckpts[-1]), out=str(out / "rollouts"), n=a.get("n", 128))))
+
+
+def trainer(a):
+    """(train's subprocess) diffneusim_bodies.apply(), then the release's Task.run on the task file, '@mineral/' settings
+    resolved in this checkout."""
+    from diffneusim_experiments.tasks import Task
+
+    from mineral.envs import diffneusim_bodies
+
+    diffneusim_bodies.apply()
+    out = pathlib.Path(a.out)
+    task = Task.load(str(a.toml))
+    s, _ = task.resolved(out=out / "_settings", refs=None, case=None, init=None)
+    over = {k: v for k, v in diffneusim_bodies.resolve(dict(s)).items() if s.get(k) != v}
+    print(f"[dns_walk] trainer {pathlib.Path(a.toml).name}: settings resolved in this checkout: {over}", flush=True)
+    task.with_settings(**over).run(str(out), case=None, refs=None, init=None)
+
+
+def smoke(a):
+    """Smoke test of a body (Joao, 18 Dec, three bodies): the mirror gate (its own process), then train with epochs=N and the
+    rollouts of its last checkpoint (n worlds)."""
+    out = pathlib.Path(a.logdir).resolve()
+    subprocess.run([sys.executable, str(pathlib.Path(__file__).resolve()), "mode=gate", f"body={a.body}", f"out={out / 'gate'}"],
+                   check=True)
+    train(a)
+
+
+def gate(a):
+    """The mirror maps against the simulator (the release's own gate on its maps): n worlds from the body's standing
+    keyframe plus noise; world pairs (s, mirror(s)) stepped with (u, mirror(u)) for `steps` control steps; reports the
+    largest |mirror(state of the first) - state of the second| over q, v and fibre lengths, and the same for the fibre
+    equilibrium at reset. Calibrate on M290C-SRC (the release's shipped map). One body per process (one engine build)."""
+    import torch
+
+    import diffneusim as dn
+    from diffneusim_experiments.rl.mirror_symmetry import load_maps
+
+    from mineral.envs import diffneusim_bodies
+
+    diffneusim_bodies.apply()
+    from diffneusim_experiments.rl import mirror_symmetry
+
+    body, n, steps = a.body, int(a.get("n", 8)), int(a.get("steps", 50))
+    m = dn.Model.load(body)
+    qp, qs, vp, vs, mp = (torch.as_tensor(x, device="cuda") for x in load_maps(m.model_path))
+    print(f"[gate] {body}: maps from {mirror_symmetry.LEARN_ROOT}, nq {m.nq} nv {m.nv} muscles {m.nmus}", flush=True)
+    assert (len(qp), len(vp), len(mp)) == (m.nq, m.nv, m.nmus), (len(qp), len(vp), len(mp))
+    d = dn.Data(m, n=2 * n)
+    g = torch.Generator(device="cuda").manual_seed(int(a.get("seed", 0)))
+    q0 = torch.tensor(np.loadtxt(m.model_path.with_name(m.model_path.stem + "_qk.txt")), dtype=torch.float32, device="cuda")
+    from diffneusim.model import read_model
+
+    balls = {x["qadr"] + k for x in read_model(m.model_path)["bodies"] if x["joint"] == "ball" for k in range(4)}
+    hinge = torch.tensor([i for i in range(7, m.nq) if i not in balls], device="cuda")
+    q = q0.expand(n, -1).clone()
+    q[:, hinge] += 0.05 * torch.randn(n, len(hinge), generator=g, device="cuda")  # hinges only (root, ball quaternions kept)
+    mq = lambda x: x[:, qp] * qs  # noqa: E731
+    q = torch.cat([q, mq(q)])
+    dn.reset(m, d, q)
+    rep = {"reset_lce": float((d.lce[:n][:, mp] - d.lce[n:]).abs().max())}
+    u = torch.rand(n, m.nmus, generator=g, device="cuda") * 0.3
+    errs = {"q": 0.0, "v": 0.0, "lce": 0.0}
+    for t in range(1, steps + 1):
+        dn.step(m, d, torch.cat([u, u[:, mp]]))
+        errs["q"] = max(errs["q"], float((mq(d.q[:n]) - d.q[n:]).abs().max()))
+        errs["v"] = max(errs["v"], float((d.v[:n][:, vp] * vs - d.v[n:]).abs().max()))
+        errs["lce"] = max(errs["lce"], float((d.lce[:n][:, mp] - d.lce[n:]).abs().max()))
+        if t in (1, 5, 20, steps):
+            rep[f"step{t}"] = dict(errs)
+    scale = {"q": float(d.q[:n, 7:].abs().max()), "v": float(d.v[:n].abs().max()), "lce": float(d.lce.abs().max())}
+    rep.update({f"max_err_{k}": v for k, v in errs.items()}, **{f"scale_{k}": v for k, v in scale.items()})
+    print(f"[gate] {body} over {steps} steps, {n} pairs: {json.dumps(rep)}", flush=True)
+    out = pathlib.Path(a.get("out", "gate")).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    (out / f"gate_{body}.json").write_text(json.dumps(dict(body=body, steps=steps, n=n, **rep), indent=1))
 
 
 def rollout(a):
@@ -176,4 +263,4 @@ def demos(a):
 
 if __name__ == "__main__":
     a = _args()
-    {"train": train, "rollout": rollout, "demos": demos}[a.pop("mode")](a)
+    {"train": train, "trainer": trainer, "rollout": rollout, "demos": demos, "gate": gate, "smoke": smoke}[a.pop("mode")](a)

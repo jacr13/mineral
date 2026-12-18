@@ -79,6 +79,9 @@ def _apply_settings(task_toml, refs, out_dir, overrides):
     out_dir.mkdir(parents=True, exist_ok=True)
     refs = None if refs is None else str(pathlib.Path(refs).resolve())  # walking tasks take no clip
     settings, _ = task.resolved(out=out_dir, refs=refs, case=None, init=None)
+    from mineral.envs import diffneusim_bodies
+
+    diffneusim_bodies.resolve(settings)  # '@mineral/' paths (the arm bodies' mass files) in this checkout
     SETTINGS.update(settings)
     engine_options.set(**{k: v for k, v in settings.items() if k in engine_options.ENGINE_OPTIONS})
     _STATE["settings"] = settings
@@ -218,6 +221,9 @@ def _make_walk_env(config, env_cfg, num_envs, horizon, task_toml):
     from diffneusim_experiments._paths import LEARN_ROOT
 
     out_dir = pathlib.Path(config.get("logdir", "workdir")) / "diffneusim"
+    from mineral.envs import diffneusim_bodies
+
+    diffneusim_bodies.apply()  # the arm bodies' walking-reward addresses and mirror maps (no change on M290C-SRC)
     settings = _apply_settings(str(pathlib.Path(task_toml).resolve()), None, out_dir, overrides)
     assert settings.get("DN_TASKWALK") == "1", "task_file must be a walking task (DN_TASKWALK=1)"
 

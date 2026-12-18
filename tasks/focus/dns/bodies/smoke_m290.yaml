@@ -1,0 +1,8 @@
+# Joao, 18 Dec (results on the three bodies), step 0: smoke test of M290C-SRC on the walking task from its standing keyframe.
+# scripts/focus/dns_walk.py mode=smoke: the mirror gate (maps vs the simulator), 20 epochs of the release's walking
+# trainer (mineral/cfgs/diffneusim/bodies/walk_m290_kf_s4.toml, epochs changed only), rollouts of its last checkpoint.
+mode: smoke
+body: M290C-SRC
+toml: mineral/cfgs/diffneusim/bodies/walk_m290_kf_s4.toml
+epochs: 20
+n: 8
