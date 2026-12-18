@@ -527,6 +527,11 @@ class RejoinTeacher:
         # Partial rejoin (rejoin_alpha < 1): the target is the demo window's motion started from the learner's state,
         # s_{j+K} + (1 - alpha) (x - s_j); alpha = 1 rejoins the demo itself, alpha = 0 only copies its motion.
         self.alpha = float(cfg.get('rejoin_alpha', 1.0))
+        # cost on every state of the plan (R7 / factorial F1): running_weight x mean over the plan of the squared
+        # distance to the demonstration state k steps after the window start; last_weight scales today's last-state
+        # term. Defaults (0, 1) are today's cost exactly.
+        self.running = float(cfg.get('running_weight', 0.0))
+        self.last_weight = float(cfg.get('last_weight', 1.0))
         N, T, D = S.shape
         self.N, self.T, self.D = N, T, D
         valid = torch.arange(T, device=device)[None] < lengths[:, None]
@@ -660,13 +665,30 @@ class RejoinTeacher:
         return (1 - self.anchor_mix) * a_demo + self.anchor_mix * torch.stack(acts, 1)
 
     def rollout(self, sim, x, a, grad):
-        """Final state and the support-barrier penalty accumulated along the plan (its own length, K by default)."""
-        y, outside = x, 0.0
+        """Final state and the support-barrier penalty accumulated along the plan (its own length, K by default); with
+        teacher.running_weight > 0 also every state of the plan (n, len, D)."""
+        y, outside, ys = x, 0.0, []
         for k in range(a.shape[1]):
             y = sim(y, a[:, k], grad=grad)
+            if self.running > 0:
+                ys.append(y)
             if self.barrier > 0:
                 outside = outside + (((self.lo - y).clamp_min(0) + (y - self.hi).clamp_min(0)) * self.w).pow(2).sum(-1)
+        if self.running > 0:
+            return y, outside, torch.stack(ys, 1)
         return y, outside
+
+    def running_cost(self, ys, traj, j, x=None):
+        """Mean over k = 1..len of the squared distance (mentor scaling) of the plan's state x_k to the demonstration
+        state k steps after the window start, nearest over the phase offsets (as the last-state target)."""
+        n, L = ys.shape[:2]
+        k = torch.arange(L, device=self.device)
+        idx = j[:, None, None] + k[None, :, None] + self.offsets[None, None]  # S1[t] = state after step t
+        idx = torch.minimum(idx.clamp_min(0), (self.lengths[traj] - 1)[:, None, None])
+        tgt = self.S1[traj[:, None, None], idx]  # (n, L, offsets, D)
+        if self.alpha < 1.0 and torch.is_tensor(x):
+            tgt = tgt + (1.0 - self.alpha) * (x - self.S[traj, j])[:, None, None]
+        return (((ys[:, :, None] - tgt) * self.w) ** 2).sum(-1).min(-1).values.mean(-1)
 
     def targets(self, traj, j, x=None):
         """Rejoin targets (n, offsets, D): the demo state K steps after each window start, per phase offset."""
@@ -679,10 +701,12 @@ class RejoinTeacher:
 
     def cost(self, rolled, a, traj, j, a_ref, x=None, target=None):
         """Rejoin cost; `target` (n, D) replaces the window's K-step targets (early stop)."""
-        y, outside = rolled
+        y, outside = rolled[0], rolled[1]
         if target is None:
             target = self.targets(traj, j, x)
             err = (((y[:, None] - target) * self.w) ** 2).sum(-1).min(-1).values
+            if self.running > 0:  # cost on every state of the plan (teacher.running_weight), last-state weight apart
+                err = self.last_weight * err + self.running * self.running_cost(rolled[2], traj, j, x)
         else:
             err = (((y - target) * self.w) ** 2).sum(-1)
         c = err + self.lam * ((a - a_ref) ** 2).sum((-1, -2)) + self.barrier * outside

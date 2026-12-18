@@ -78,6 +78,27 @@ m3main:
   tasks: [hopper, ant, humanoid, snu_humanoid, cheetah, cartpoleswingup]
   arms: [cheap, cheap-ps-pst05]
 
+# ---- Run sheet of 18 Dec (agent/REQUESTS.md; Joao, 18 Dec: "implement and run on the cluster in low priority") ----
+# Factorial F1, reported seeds. Cells: A = track-rponly (running cost, replay states), B = rponly (last-state cost,
+# replay states), C = track (running cost, replay + visited states), D = m3main cheap (MENTOR).
+m4fact:
+  seeds: reported
+  tasks: [hopper, ant, humanoid, snu_humanoid, cheetah, cartpoleswingup]
+  arms: [cheap-rponly, cheap-track, cheap-track-rponly]
+
+# One horizon for all tasks (F5): K 12, cheap budget, tuning seeds; next to cheap (per-task K) and aks.
+m4k12:
+  seeds: tuning
+  tasks: [hopper, ant, humanoid, snu_humanoid, cheetah, cartpoleswingup]
+  arms: [cheap-k12]
+
+# Reference rows of F1/F2: fit to the inverted actions only (clone), and the AUDIT fit to the expert's stored actions
+# through the same fit code (truelabels: reads expert actions, never a MENTOR result).
+m4clone:
+  seeds: reported
+  tasks: [hopper, ant, humanoid, snu_humanoid, cheetah, cartpoleswingup]
+  arms: [cheap-clone-truelabels]  # cheap-clone not run: round 0 of every m3main run is that policy (REPORT 18 Dec)
+
 # Joao (3 Dec): only once Phase 0 has chosen the final method; then its arm alone (edit arms below).
 # Launch: python3 scripts/focus/launch.py m0time --gpu_type nvidia_geforce_rtx_3090   (not packed: its clock is reported)
 # HalfCheetah demos: --attach_input as m0new.

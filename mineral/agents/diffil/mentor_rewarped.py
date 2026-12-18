@@ -255,6 +255,8 @@ def make_state_teacher_class(base):
     class StateRejoinTeacher(base):
         def __init__(self, spec, S, S1, A_hat, lengths, batch, device, counter, cfg):
             super().__init__(spec, S, S1, A_hat, lengths, batch, device, counter, cfg)
+            if self.running > 0:
+                raise ValueError('teacher.running_weight is implemented for DFlex bodies only')
             self.make_sim(spec, batch, device, counter)  # also when screening is off
 
         def make_sim(self, spec, n, device, counter):

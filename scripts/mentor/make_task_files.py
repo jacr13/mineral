@@ -56,6 +56,10 @@ CHEAP = {
     'cartpoleswingup': {**_CHEAP, 'teacher.adaptive_tol': 0.05, 'augment.replay_batches': 1},
 }
 
+# gate thresholds of the tracking arms where the reported gate is a fixed tau (running-only cost / today's cost,
+# median on one batch at rounds 1 and 3, seed 10: results/running_cost)
+TRACK_GATE = {'ant': {'gate.tau': 45.0}}
+
 # arm part -> {dotted key under agent.mentor: value}, or a function of the task returning that dict
 PARTS = {
     'frozen': {},
@@ -91,6 +95,17 @@ PARTS = {
             'teacher.auto_horizon.tau': 0.5, 'teacher.auto_horizon.q': 0.5, 'teacher.auto_horizon.every': 3,
             'teacher.horizon': 12},
     'b5': {'teacher.batches_per_round': 5},
+    # Factorial F1 (REQUESTS run sheet of 18 Dec). rponly: no labels on the policy's visited states, replay batches
+    # raised so that the labels per round equal those of cheap (3 visited + 1 or 2 replay -> 4 or 5 replay)
+    'rponly': lambda task: {'teacher.batches_per_round': 0,
+                            'augment.replay_batches': CHEAP[task]['augment.replay_batches'] + 3},
+    # track: cost on every state of the plan only (running cost, weight 1, no last-state term); scale checked against
+    # today's cost on one batch per task (results/running_cost)
+    # (Ant's fixed gate tau 30 scaled by the measured cost ratio 1.5, rounds 1 and 3: tau 45 keeps the same share)
+    'track': lambda task: {'teacher.running_weight': 1.0, 'teacher.last_weight': 0.0,
+                           **TRACK_GATE.get(task, {})},
+    # AUDIT (reads the expert's actions): the first fit uses the stored expert actions; the mentor keeps the inverted ones
+    'truelabels': {'invert.audit_true_actions': 'labels'},
 }
 for k in (4, 8, 12, 16, 24):
     PARTS[f'k{k}'] = {'teacher.horizon': k}

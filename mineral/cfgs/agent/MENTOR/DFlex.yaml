@@ -117,6 +117,10 @@ mentor:
     lr: 0.2
     action_reg: 0.05
     phase_offsets: [-2, -1, 0, 1, 2, 3, 4, 5, 6]
+    # cost on every state of the plan (factorial F1): running_weight x mean_k ||x_k - s_{j+k}||^2_W (nearest phase
+    # offset), last_weight x today's last-state term. Defaults 0 / 1 = today's cost.
+    running_weight: 0.0
+    last_weight: 1.0
     rejoin_alpha: 1.0  # < 1: partial rejoin, target s_{j+K} + (1 - alpha) (x - s_j) (follow the demo's motion from x)
     support_barrier: 0.0  # > 0: penalise planned states outside the demos' per-coordinate range
     support_margin: 0.5  # widen that range by this many demo standard deviations
