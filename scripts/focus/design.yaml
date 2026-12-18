@@ -675,3 +675,21 @@ p13wink:
   tasks: [hopper, ant, humanoid, snu_humanoid]
   arms: [f_fix_win1_k1__anneal, f_fix_win1_k4__anneal]
 
+
+
+# writer R52 (2), Joao 2026-12-18: positions-only reward on sub-windows W = 1 / 2 / 4 (pairs f_fix_ot_pos__anneal,
+# f_fix_adv_sn_pos__anneal in p9inc; f_fix_win1__anneal in p11window)
+p14pos:
+  seeds: reported
+  n_seeds: 5
+  tasks: [hopper, humanoid]
+  arms: [f_fix_pos_win1__anneal, f_fix_pos_win2__anneal, f_fix_pos_win4__anneal]
+
+# writer R52 (1): does the window buy robustness? W = 1 with sigma-2 and with one demonstration (pairs f_fix_ot__anneal__n2,
+# f_fix_demos1__anneal in p3main)
+p14rob:
+  seeds: reported
+  n_seeds: 5
+  tasks: [hopper, humanoid]
+  arms: [f_fix_win1__anneal__n2, f_fix_win1_demos1__anneal]
+

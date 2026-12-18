@@ -338,6 +338,11 @@ for _d, _base in (('gp10', 'f_fix_adv_gp10_noln'), ('sn', 'f_fix_adv_sn')):
 # on positions only: both terms see POSITION_DIMS)
 F_ARMS['f_fix_combn_sn_demos1'] = dict(F_ARMS['f_fix_combn_sn'], _n_trajs=1)
 F_ARMS['f_fix_combn_sn_pos'] = dict(F_ARMS['f_fix_combn_sn'], _positions=True)
+# writer R52, confirmed by Joao 2026-12-18: (2) the reward on positions only (as f_fix_ot_pos) on sub-windows of W = 1 / 2 / 4
+# states; (1) the W = 1 arm with one demonstration (and with sigma-2 demonstrations: f_fix_win1__anneal__n2)
+for _w in (1, 2, 4):
+    F_ARMS[f'f_fix_pos_win{_w}'] = dict(F_ARMS['f_fix_ot_pos'], loss_sub_window=_w)
+F_ARMS['f_fix_win1_demos1'] = dict(F_ARMS['f_fix_win1'], _n_trajs=1)
 # writer R45 (3), Joao 2026-12-11: is the LayerNorm finding a missing guard? gp10 with LayerNorm plus (a) D's inputs
 # clamped to +-10 after normalisation, (b) non-finite D outputs -> zero reward, non-finite D updates skipped
 F_ARMS['f_fix_adv_gp10_guardclip'] = dict(F_ARMS['f_fix_adv_gp10'], adv_guard_input_clip=10.0)
