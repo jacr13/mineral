@@ -259,7 +259,7 @@ def trained(tasks, seeds, audit_seeds, n_eps, rows):
 def summarize_trained(path, snapshot):
     """R49 (A) table: per arm, the protocol score (snapshot of p11nearest) with length, forward speed / the expert's and
     the audit of the reward as trained -> results/tables/r49a.md, r49a_values.tex (\\fv{r49a:<task>:<a1|a2|a3>:<q>})."""
-    rows = list(csv.DictReader(open(path), delimiter='\t'))
+    rows = [r for p in path.split(',') for r in csv.DictReader(open(p), delimiter='\t')]
     snap = list(csv.DictReader(open(snapshot), delimiter='\t'))
     agg = {}
     for r in rows:
@@ -267,13 +267,13 @@ def summarize_trained(path, snapshot):
     for r in snap:
         agg.setdefault((r['task'], r['arm'].replace('f_fix_r49_', '').replace('__anneal', ''), 'score'), []).append(float(r['return_norm']))
     g = lambda *k: float(np.nanmean(agg[k])) if k in agg else float('nan')  # noqa: E731
-    vals, md = {}, ['## R49 (A): the nearest-state rewards with an unsaturated map (Ant, Humanoid; seeds 100-500)', '',
+    vals, md = {}, ['## R49 (A): the nearest-state rewards with an unsaturated map (seeds 100-500)', '',
                     'Score = protocol return / expert (p11nearest snapshot). Length, forward speed / the expert\'s: the final '
                     'policy\'s own rollouts (16 episodes, protocol env; speed = median over episodes). Audit: the reward as '
                     'trained, per probe / per held-out expert episode (seeds 100-300).', '',
                     '| task | reward | score | length | speed / expert | standing | fallen, still | noisy | stands (< 0.3, full length) |',
                     '|:-|:-|-:|-:|-:|-:|-:|-:|:-|']
-    for t in ('ant', 'humanoid'):
+    for t in [t for t in TASKS if any(k[0] == t for k in agg)]:
         for a in ('a1', 'a2', 'a3'):
             sc = agg.get((t, a, 'score'), [])
             ln = agg.get((t, a, 'length'), [])
@@ -372,7 +372,7 @@ def main():
     torch.set_num_threads(a.threads)
     rows = []
     if a.trained:
-        trained([t for t in a.tasks if t in ('ant', 'humanoid')], a.seeds, [100, 200, 300], a.episodes, rows)
+        trained(list(a.tasks), a.seeds, [100, 200, 300], a.episodes, rows)
     else:
         audit(a.tasks, a.seeds, a.rewards, a.episodes, rows)
     with open(a.out, 'w') as f:
