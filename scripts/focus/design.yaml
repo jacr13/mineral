@@ -636,14 +636,14 @@ p10align1:
 p11nearest:
   seeds: reported
   n_seeds: 5
-  tasks: [ant, humanoid]
+  tasks: [hopper, ant, humanoid, snu_humanoid]  # Hopper / SNU added by writer R51 (A)
   arms: [f_fix_r49_a1__anneal, f_fix_r49_a2__anneal, f_fix_r49_a3__anneal]
 
 # writer R49 (C): the reward's window, W = 1 / 4 / 16 inside the 32-step rollout (paired with f_fix_ot__anneal)
 p11window:
   seeds: reported
   n_seeds: 5
-  tasks: [ant, humanoid]
+  tasks: [hopper, ant, humanoid, snu_humanoid]  # Hopper / SNU added by writer R51 (C)
   arms: [f_fix_win1__anneal, f_fix_win4__anneal, f_fix_win16__anneal]
 
 # writer R50 (1), Joao 2026-12-17: stationary-relative transport cost, clean and 45 % standing demonstrations (paired
@@ -651,14 +651,14 @@ p11window:
 p12offset:
   seeds: reported
   n_seeds: 5
-  tasks: [hopper, humanoid]
-  arms: [f_fix_r50_off__anneal, f_fix_r50_off__anneal__st45]
+  tasks: [hopper, ant, humanoid, snu_humanoid]  # Ant / SNU added by writer R51 (1)
+  arms: [f_fix_r50_off__anneal, f_fix_r50_off__anneal__st45, f_fix_ot__anneal__st45]  # the pair on Ant / SNU (on Hopper / Humanoid it is in p3main; launch with --only)
 
 # writer R50 (2): the score-function arm with the full window return (paired with f_fix_ab_score_function_lr2e-4__anneal)
 p12sfwin:
   seeds: reported
   n_seeds: 5
-  tasks: [ant, humanoid]
+  tasks: [hopper, ant, humanoid, snu_humanoid]  # Hopper / SNU added by writer R51 (2)
   arms: [f_fix_r50_sfwin_lr2e-4__anneal]
 
 # writer R50 (3): one demonstration cut to its first 64 / 128 / 256 steps (paired with f_fix_demos1__anneal)
