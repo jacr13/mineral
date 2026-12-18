@@ -58,6 +58,9 @@ def main():
     ap.add_argument("--segment", type=float, default=None,
                     help="render only the stride plus this margin (s) on each side (faster; clip.mp4 is then that segment)")
     ap.add_argument("--dist-scale", type=float, default=None, help="camera distance factor (diffneusim.viz.to_mp4)")
+    ap.add_argument("--paper", action="store_true",
+                    help="the release's figure look for a white page (diffneusim option DN_RENDER_LOOK=paper: no studio gradient, "
+                         "shading for white paper, the ground fading to white) on a white background (RenderOptions.background)")
     a = ap.parse_args()
     out = pathlib.Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -80,12 +83,21 @@ def main():
         last = min(T, int(round((times[-1] + a.period / a.n + a.segment) / dt)) + 1)
         data = {k: (v[first:last] if getattr(v, "ndim", 0) and len(v) == T else v) for k, v in data.items()}
 
+    if a.paper:  # must be set before the renderer is imported (diffneusim.options: an import-time option)
+        import diffneusim.options
+
+        diffneusim.options.set(DN_RENDER_LOOK="paper")
     import moderngl
 
     _ctx = moderngl.create_standalone_context
     moderngl.create_standalone_context = lambda *x, **k: _ctx(*x, **{"backend": "egl", **k})  # headless
     from diffneusim._paths import ROOT
-    from diffneusim.viz import to_mp4
+    from diffneusim.viz import renderer, to_mp4
+
+    if a.paper:  # the clear colour shows in the paper look; to_mp4 has no flag for it
+        import functools
+
+        renderer.RenderOptions = functools.partial(renderer.RenderOptions, background=(1.0, 1.0, 1.0, 1.0))
     from diffneusim.viz.rl_env_render import render_npz_to_dnrec
 
     clip = out / "clip.mp4"
@@ -109,6 +121,7 @@ def main():
                 period_s=a.period, t0_s=t0, frame_times_s=times, camera=a.camera or "scene preset", dist_scale=a.dist_scale, follow=True,
                 segment_first_step=first,
                 size=[a.w, a.h], dnmodel=a.dnmodel, render_info=str(info),
+                look="paper (diffneusim option DN_RENDER_LOOK=paper), background white (1, 1, 1)" if a.paper else "studio (default)",
                 note="DiffNeuSim walking task (no motion capture, no reference ghost)")
     (out / "provenance.json").write_text(json.dumps(prov, indent=1))
     print(f"[dns_walk_strip] {a.n} frames over {a.period:.2f} s from {t0:.2f} s -> {out}", flush=True)
