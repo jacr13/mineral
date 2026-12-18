@@ -50,6 +50,8 @@ T = 32
 TASKS = ('hopper', 'ant', 'humanoid', 'snu_humanoid')
 ARMS = {'transport': 'f_fix_ot__anneal', 'sn': 'f_fix_adv_sn__anneal', 'nearest': 'f_fix_ab_cost_chamfer__anneal'}
 ALIVE = 'f_fix_ab_alive__anneal'
+TASK_DEMO = {'hopper': 'DFlex_hopper_demos128_return4812_len1000.pt', 'ant': 'DFlex_ant_demos128_return9318_len1000.pt',
+             'humanoid': 'DFlex_humanoid_demos128_return8116_len984.pt', 'snu_humanoid': 'DFlex_snu_demos128_return6246_len929.pt'}
 REWARDS = ('transport', 'sn', 'nearest', 'a1', 'a2')
 PROBES = ('standing', 'fallen', 'noisy')
 NAMES = {'hopper': 'Hopper', 'ant': 'Ant', 'humanoid': 'Humanoid', 'snu_humanoid': 'SNU Humanoid'}
@@ -80,6 +82,8 @@ class CostReward(R42.Reward):
             return C.NearestCosinePooled()
         if self.cost == 'chamfer_pooled_scaled':
             return C.ChamferPooledPerStep(alpha=float(fc.get('loss_chamfer_alpha', 1.0)), scale=1.0)
+        if self.cost == 'segment_chamfer_cosine':
+            return build_focus_loss(dict(fc, imitation_loss_type='segment_chamfer_cosine'), T, self.d, 'cpu')
         raise ValueError(self.cost)
 
     def _transport_scorer(self):
@@ -190,6 +194,111 @@ def audit(tasks, seeds, rewards, n_eps, rows):
                       + f' ({time.time() - t1:.0f} s)', flush=True)
 
 
+TRAINED = {'a1': 'f_fix_r49_a1__anneal', 'a2': 'f_fix_r49_a2__anneal', 'a3': 'f_fix_r49_a3__anneal'}
+
+
+def a1_scale_from_log(logdir):
+    """The constant a1 fixed on its first rollout (printed by FOCUS: '[R49 a1] calibration ... scale = x')."""
+    import glob
+    import re
+
+    for f in [os.path.join(logdir, 'log.txt')] + glob.glob(os.path.join(logdir, '..', 'out', '*.out')):
+        if os.path.exists(f):
+            m = re.search(r'\[R49 a1\] calibration on the first rollout: scale = ([0-9.eE+-]+)', open(f, errors='ignore').read())
+            if m:
+                return float(m.group(1))
+    raise ValueError(f'no a1 calibration line under {logdir}')
+
+
+def trained(tasks, seeds, audit_seeds, n_eps, rows):
+    """R49 (A) as trained: each run's final policy (length, forward speed / the expert's: median over its own rollouts in
+    the protocol env, episodes whose state blows up counted and left out) and its own reward as trained on the probes (audit seeds only). a1 as trained: the logged constant x
+    raw cost / running mean, the running mean (not saved) taken as the mean raw cost of the final policy's own 32-step
+    windows, which is what the running mean tracks at the end of training."""
+    from mineral.render.render_rollout import load_policy
+
+    ids = R42.run_ids()
+    for task in tasks:
+        clean = R42.load_demos(R42.demo_file(TASK_DEMO[task]), 0, 8)
+        v_exp = R42.mean([float(x[:, 5].mean()) for x in clean])
+        for seed in seeds:
+            P = probes(task, seed, ids, n_eps)[0] if seed in audit_seeds else None
+            for rname, arm in TRAINED.items():
+                t1 = time.time()
+                R = CostReward(ids[(task, arm, seed)])
+                env = R42.env_for(R.cfg, n_eps, int(R.cfg.seed) + 12345, noterm=False)
+                R.setup(env)
+                act, _ = load_policy(R.logdir, env, 'cpu')
+                X, _, lens = R42.rollout(env, act, 1000, noterm=False)
+                own = [X[e, :int(lens[e]) + 1] for e in range(X.shape[0])]
+                # an episode whose state blows up (|obs| > 1e3: a simulator explosion) is counted, not averaged
+                bad = [bool((~torch.isfinite(x)).any() or x.abs().max() > 1e3) for x in own]
+                speeds = [float(x[:, 5].mean()) for x, b in zip(own, bad) if not b]
+                q = dict(length=float(lens.float().mean()), exploded_episodes=float(sum(bad)),
+                         fwd_speed_over_expert=(float(np.median(speeds)) if speeds else float('nan')) / v_exp)
+                own = [x for x, b in zip(own, bad) if not b]
+                if rname == 'a1':
+                    scale = a1_scale_from_log(R.logdir)
+                    w = [R.norm(x[1:1 + (len(x) - 1) // T * T].float()).reshape(-1, T, R.d) for x in own if len(x) > T]
+                    raw = R._costs(torch.cat(w), R.bank)
+                    q['a1_scale_trained'] = scale
+                    q['a1_running_mean_est'] = float(raw.mean())
+                    R.mult = scale / float(raw.mean())
+                if P is not None:
+                    m = {p: R42.mean(torch.cat([R.per_step(s_) for s_ in P[p]]).tolist()) for p in ('expert',) + PROBES}
+                    for p_ in m:
+                        q[f'{p_}_raw'] = m[p_]
+                    for p_ in PROBES:
+                        q[p_] = m[p_] / m['expert']
+                for k, v in q.items():
+                    rows.append(dict(task=task, reward=f'{rname}_trained', seed=seed, quantity=k, value=v))
+                print(f'{task} {rname} s{seed}: ' + ', '.join(f'{k} {v:.3f}' for k, v in q.items())
+                      + f' ({time.time() - t1:.0f} s)', flush=True)
+
+
+def summarize_trained(path, snapshot):
+    """R49 (A) table: per arm, the protocol score (snapshot of p11nearest) with length, forward speed / the expert's and
+    the audit of the reward as trained -> results/tables/r49a.md, r49a_values.tex (\\fv{r49a:<task>:<a1|a2|a3>:<q>})."""
+    rows = list(csv.DictReader(open(path), delimiter='\t'))
+    snap = list(csv.DictReader(open(snapshot), delimiter='\t'))
+    agg = {}
+    for r in rows:
+        agg.setdefault((r['task'], r['reward'].replace('_trained', ''), r['quantity']), []).append(float(r['value']))
+    for r in snap:
+        agg.setdefault((r['task'], r['arm'].replace('f_fix_r49_', '').replace('__anneal', ''), 'score'), []).append(float(r['return_norm']))
+    g = lambda *k: float(np.nanmean(agg[k])) if k in agg else float('nan')  # noqa: E731
+    vals, md = {}, ['## R49 (A): the nearest-state rewards with an unsaturated map (Ant, Humanoid; seeds 100-500)', '',
+                    'Score = protocol return / expert (p11nearest snapshot). Length, forward speed / the expert\'s: the final '
+                    'policy\'s own rollouts (16 episodes, protocol env; speed = median over episodes). Audit: the reward as '
+                    'trained, per probe / per held-out expert episode (seeds 100-300).', '',
+                    '| task | reward | score | length | speed / expert | standing | fallen, still | noisy | stands (< 0.3, full length) |',
+                    '|:-|:-|-:|-:|-:|-:|-:|-:|:-|']
+    for t in ('ant', 'humanoid'):
+        for a in ('a1', 'a2', 'a3'):
+            sc = agg.get((t, a, 'score'), [])
+            ln = agg.get((t, a, 'length'), [])
+            st = sum(1 for x, l_ in zip(sc, ln) if x < 0.3 and l_ >= 990)
+            for q in ('score', 'length', 'fwd_speed_over_expert', 'standing', 'fallen', 'noisy', 'a1_scale_trained', 'exploded_episodes'):
+                if (t, a, q) in agg:
+                    vals[f'r49a:{t}:{a}:{q.replace("fwd_speed_over_expert", "speed")}'] = f'{g(t, a, q):.2f}'
+            vals[f'r49a:{t}:{a}:stands'] = str(st)
+            md.append(f"| {NAMES[t]} | {a} | {g(t, a, 'score'):.2f} | {g(t, a, 'length'):.0f} | {g(t, a, 'fwd_speed_over_expert'):.2f} | "
+                      f"{g(t, a, 'standing'):.2f} | {g(t, a, 'fallen'):.2f} | {g(t, a, 'noisy'):.2f} | {st} of {len(sc)} |")
+    sc1 = [f"{NAMES[r['task']]} s{r['seed']} {float(r['value']):.3g}" for r in rows if r['quantity'] == 'a1_scale_trained']
+    ex = sum(float(r['value']) for r in rows if r['quantity'] == 'exploded_episodes')
+    md += ['', 'a1 constants as trained (fixed on each run\'s first rollout, before any update; printed in its log): ' + '; '.join(sc1) + '.',
+           f'Episodes left out of the speed because their state blew up in these CPU rollouts (sporadic; not reproduced in a '
+           f'standalone rollout of the same run and seed): {ex:.0f} of {16 * len([r for r in rows if r["quantity"] == "length"])}.']
+    open(os.path.join(table.TABLES, 'r49a.md'), 'w').write('\n'.join(md) + '\n')
+    with open(os.path.join(table.TABLES, 'r49a_values.tex'), 'w') as f:
+        f.write('% generated by scripts/focus/r49_audit.py --summarize-trained (writer R49 (A)); one definition per number\n')
+        f.write('\\providecommand{\\fv}[1]{\\csname fv@#1\\endcsname}\n')
+        for k, v in vals.items():
+            f.write(f'\\expandafter\\def\\csname fv@{k}\\endcsname{{{v}}}\n')
+    print('\n'.join(md))
+    print(f'{len(vals)} macros')
+
+
 def summarize(paths):
     rows = []
     for p in paths:
@@ -253,12 +362,19 @@ def main():
     ap.add_argument('--threads', type=int, default=4)
     ap.add_argument('--out', default=os.path.join(table.DATA, 'r49_audit.tsv'))
     ap.add_argument('--summarize', nargs='+', default=None, metavar='TSV')
+    ap.add_argument('--summarize-trained', nargs=2, default=None, metavar=('TSV', 'SNAPSHOT'))
+    ap.add_argument('--trained', action='store_true', help='R49 (A) runs as trained (Ant, Humanoid; seeds 100-500)')
     a = ap.parse_args()
     if a.summarize:
         return summarize(a.summarize)
+    if a.summarize_trained:
+        return summarize_trained(*a.summarize_trained)
     torch.set_num_threads(a.threads)
     rows = []
-    audit(a.tasks, a.seeds, a.rewards, a.episodes, rows)
+    if a.trained:
+        trained([t for t in a.tasks if t in ('ant', 'humanoid')], a.seeds, [100, 200, 300], a.episodes, rows)
+    else:
+        audit(a.tasks, a.seeds, a.rewards, a.episodes, rows)
     with open(a.out, 'w') as f:
         w = csv.DictWriter(f, fieldnames=['task', 'reward', 'seed', 'quantity', 'value'], delimiter='\t')
         w.writeheader()
