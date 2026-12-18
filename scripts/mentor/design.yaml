@@ -107,3 +107,31 @@ m0time:
   n_seeds: 1
   tasks: [hopper, ant, humanoid, snu_humanoid, cheetah, cartpoleswingup]
   arms: [cheap, cheap-ps-pst05, cheap-aks]
+
+# ---- Run sheet of 18 Dec, step 4 (block G, without gradients; Joao, 18 Dec late: launch now) and Humanoid R24 ----
+
+# 4a: the merge of mentor-gf-merge (20ba13b) into mentor-wip reproduces m3main: cheap, seed 100, on the GPU model of the
+# m3main runs (RTX 2080 Ti), not packed. Launch: launch.py m5same --gpu_type nvidia_geforce_rtx_2080_ti
+m5same:
+  seeds: reported
+  n_seeds: 1
+  tasks: [hopper, ant]
+  arms: [cheap]
+
+# 4b: Stage I without gradients (forward differences, the tested TUTOR Stage I), the mentor unchanged
+m5s1fd:
+  seeds: reported
+  tasks: [hopper, ant, humanoid, snu_humanoid, cheetah, cartpoleswingup]
+  arms: [cheap-s1fd]
+
+# 4c: the mentor without gradients too (TUTOR agent): LM-Broyden on the plan, and on the low-rank plan; tuning first
+m5gf:
+  seeds: tuning
+  tasks: [hopper, ant, humanoid, snu_humanoid, cheetah, cartpoleswingup]
+  arms: [cheap-gf-lmplan, cheap-gf-lmlr]
+
+# Humanoid with 24 rounds on the reported seeds (declared change of budget; the 12-round number stays next to it)
+m4hum24:
+  seeds: reported
+  tasks: [humanoid]
+  arms: [cheap-r24]

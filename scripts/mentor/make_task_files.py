@@ -19,6 +19,8 @@ import yaml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CODE = os.path.abspath(os.path.join(HERE, '../..'))
+sys.path.insert(0, os.path.join(HERE, '..', 'tutor'))
+from overrides import GF_STAGE1  # noqa: E402
 OUT = 'tasks/mentor/icml2'
 
 # task -> (demonstration file, budget). The budget column of the manifest: 0 = the run's rounds (budget.json says
@@ -106,6 +108,20 @@ PARTS = {
                            **TRACK_GATE.get(task, {})},
     # AUDIT (reads the expert's actions): the first fit uses the stored expert actions; the mentor keeps the inverted ones
     'truelabels': {'invert.audit_true_actions': 'labels'},
+    # Step 4 of the run sheet (block G, without simulator gradients). s1fd: Stage I by forward differences, the
+    # tested gradient-free Stage I of the TUTOR work (scripts/tutor/overrides.py: LM-fd, Humanoid and SNU fd then
+    # Broyden); the mentor unchanged (4b)
+    's1fd': lambda task: dict(GF_STAGE1.get(task, GF_STAGE1['default'])),
+    # gf: Stage I as s1fd and the TUTOR agent (mentor.py unchanged; teacher.kind picks the gradient-free teacher); the
+    # adaptive stop of the plan is off, the solver's own iteration count (20) replaces it, as on tutor-wip (4c)
+    'gf': lambda task: {**GF_STAGE1.get(task, GF_STAGE1['default']), '_agent': 'TUTOR/DFlex',
+                        'teacher.adaptive_tol': 0.0, 'teacher.iters': 20},
+    # Levenberg-Marquardt on the plan, forward-difference Jacobian once then Broyden updates
+    'lmplan': {'teacher.kind': 'lmplan', 'teacher.lm_jacobian': 'broyden'},
+    # the same on a low-rank plan (4 cosines over the K steps x actions); SNU Humanoid on the 10 leading Stage I action
+    # components (lr_act), as the lmlr4_pca10 arm of tutor-wip
+    'lmlr': lambda task: {'teacher.kind': 'lmlr', 'teacher.lm_jacobian': 'broyden', 'teacher.lr_time': 4,
+                          **({'teacher.lr_act': 10} if task == 'snu_humanoid' else {})},
 }
 for k in (4, 8, 12, 16, 24):
     PARTS[f'k{k}'] = {'teacher.horizon': k}
@@ -142,10 +158,12 @@ def task_file(batch, task, arm):
     agent = copy.deepcopy(base['agent'])
     mentor = agent['mentor']
     mentor['demos'] = dict(path='experts/demos/' + TASKS[task][0], n_trajs=8)
-    for k, v in changes(task, arm).items():
+    ch = changes(task, arm)
+    name = ch.pop('_agent', agent['name'])
+    for k, v in ch.items():
         _set(mentor, k, v)
     agent = dict(
-        name=agent['name'],
+        name=name,
         ckpt_every=-1,  # no periodic checkpoints: final.pth (and MENTOR's best-so-far) only
         protocol_eval=True,  # shared evaluation of every method (Agent.protocol_*), on a dedicated env
         eval_every_steps=1,  # MENTOR evaluates at every round end (its policy only changes there) and at step 0
