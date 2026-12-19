@@ -169,6 +169,18 @@ class FOCUS(SHAC):
         self.loss_sub_window = None if _w in (None, "null", "none") or int(_w) == self.horizon_len else int(_w)
         if self.loss_sub_window is not None and self.horizon_len % self.loss_sub_window:
             raise ValueError(f"loss_sub_window {self.loss_sub_window} must divide the horizon {self.horizon_len}")
+        # writer R55 (2): the reward on ordered pose pairs. Each learner transition (s_t, s_t+1) of the rollout (the
+        # state the action is applied in and the state it leads to, before any reset: within-episode pairs only, as the
+        # adversarial reward's transitions) is one query [z_t, z_t+1] (the matched feature dims of both, concatenated),
+        # against K expert pairs [x_j, x_j+1] (obs, next_obs of the demonstrations) with the configured cost and soft
+        # weighting; one reward per step. "chronological": both in time order; "reversed_expert": each sampled expert
+        # pair reversed with probability 0.5 (BestOfK, its own random stream). Needs loss_sub_window 1.
+        _po = self.focus_config.get("loss_pair_order", None)
+        self.loss_pair_order = None if _po in (None, "null", "none") else str(_po)
+        if self.loss_pair_order is not None:
+            assert self.loss_pair_order in ("chronological", "reversed_expert"), self.loss_pair_order
+            assert self.loss_sub_window == 1, "loss_pair_order needs loss_sub_window 1 (one pair per transition)"
+            assert self.input_type == "state" and self.imitation_loss_type == "ot", "pairs: input_type state, ot criterion"
         self._a1_transport = None
         if self.imitation_loss_type in ["ot", "l2", "cosine", "softdtw", "softdtw_subseq", "orca", "segment_chamfer_cosine"]:
             obs_dim = self.num_obs
@@ -179,6 +191,10 @@ class FOCUS(SHAC):
             # one builder for FOCUS and its zeroth-order variants (reward.build_focus_loss)
             cfg = dict(self.focus_config)
             cfg["imitation_loss_type"] = self.imitation_loss_type
+            if cfg.get("loss_pair_reverse_seed", None) in (None, "null", "none"):  # R55 (2): its own stream, per run
+                cfg["loss_pair_reverse_seed"] = int(self.full_cfg.get("seed", 0) or 0) + 7919
+            if self.loss_pair_order is not None:
+                obs_dim = 2 * obs_dim  # a query is a concatenated pair
             self.loss_fn = build_focus_loss(cfg, self.loss_sub_window or self.horizon_len, obs_dim, self.device)
         elif self.imitation_loss_type == "nearest_cosine":  # writer R49 (a2)
             from .chamfer_loss import NearestCosinePooled
@@ -368,6 +384,8 @@ class FOCUS(SHAC):
                 "per_step_cost_std",
                 "reward_dead_frac",
                 "k_eff",
+                "early_mass",  # writer R55: matching weight on expert frames t < 50 (hard: share of selected matches)
+                "pool_size",
                 "row_mass_min",
                 "row_mass_max",
                 "row_mass_cv",
@@ -489,7 +507,7 @@ class FOCUS(SHAC):
             with torch.no_grad():
                 for k, v in obs.items():
                     self.obs_buf[k][i] = v.clone()
-            if adversarial:  # the state the action is applied in (after a reset, the reset state)
+            if adversarial or self.loss_pair_order is not None:  # the state the action is applied in (after a reset, the reset state)
                 prev_obs = obs if self.loss_norm_stats is None else self._demo_normalize(raw_obs)
                 for k, v in prev_obs.items():
                     prev_window[k].append(v)
@@ -607,6 +625,8 @@ class FOCUS(SHAC):
             self.avg_next_values[i] = avg_next_values[i + 1].detach()
 
         obs_window = {k: torch.stack(v, dim=1) for k, v in obs_window.items()}
+        if self.loss_pair_order is not None:
+            self._pair_prev_window = {k: torch.stack(v, dim=1) for k, v in prev_window.items()}
         if adversarial:
             prev_window = {k: torch.stack(v, dim=1) for k, v in prev_window.items()}
             per_step_rewards, info = self._adversarial_rewards(
@@ -997,6 +1017,25 @@ class FOCUS(SHAC):
         if self.loss_feature_dims is not None:  # match on these feature dimensions only (actor and critic see all)
             obs_z = obs_z[..., self.loss_feature_dims]
             exp_z = exp_z[..., self.loss_feature_dims]
+        if self.loss_pair_order is not None:  # writer R55 (2): ordered pairs on both sides
+            prev_z = self._encode_window(self._pair_prev_window)
+            with torch.no_grad():
+                if self.loss_norm_stats is not None:
+                    nxt_exp = self._demo_normalize(self.demos["next_obs"])
+                elif self.obs_rms is not None:
+                    nxt_exp = {k: obs_rms[k].normalize(v) for k, v in self.demos["next_obs"].items()}
+                else:
+                    nxt_exp = self.demos["next_obs"]
+            nxt_z = self._encode_window(nxt_exp).detach()
+            if self.loss_feature_dims is not None:
+                prev_z = prev_z[..., self.loss_feature_dims]
+                nxt_z = nxt_z[..., self.loss_feature_dims]
+            # expert pairs (obs_j, next_obs_j): valid within each demonstration (the demos used here run their full
+            # length; the bank has no per-demonstration lengths, so every step must be a real transition)
+            done = self.demos["done"]
+            assert bool((done[:, :-1] == 0).all()), "loss_pair_order: every demonstration must run the bank's full length"
+            obs_z = torch.cat([prev_z, obs_z], dim=-1)  # [B, T, 2d]: [s_t, s_t+1]
+            exp_z = torch.cat([exp_z, nxt_z], dim=-1)  # [M, N, 2d]: [x_j, x_j+1]
 
         self.timer.start("train/compute_actor_loss/loss_fn")
         if self._a1_transport is not None and self.loss_fn.scale is None:

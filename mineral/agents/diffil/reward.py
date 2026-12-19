@@ -85,6 +85,10 @@ def build_focus_loss(config, horizon_len, feature_dim, device):
         device=device,
         relative=bool(get("loss_best_of_k_relative", False)),
         criterion=criterion,
+        select=get("loss_best_of_k_select", "soft"),  # writer R55 (1)
+        candidates=get("loss_best_of_k_candidates", "sample"),  # writer R55 (1)
+        pair_reverse_prob=0.5 if get("loss_pair_order", None) == "reversed_expert" else 0.0,  # writer R55 (2)
+        pair_reverse_seed=int(get("loss_pair_reverse_seed", 0) or 0),
     )
 
 

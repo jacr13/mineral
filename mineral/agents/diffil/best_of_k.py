@@ -763,8 +763,25 @@ class BestOfK(nn.Module):
         criterion: Optional[BestOfKCriterion] = None,
         device: Optional[torch.device] = None,
         relative: bool = False,
+        select: str = "soft",
+        candidates: str = "sample",
+        pair_reverse_prob: float = 0.0,
+        pair_reverse_seed: int = 0,
+        early_frames: int = 50,
     ):
         super().__init__()
+        # writer R55 (1): select "hard" = the exact minimum over the candidates (the selected candidate's cost per step);
+        # candidates "all" (W = 1 only) = every state of the bank exactly once per query (no sampling), with the same
+        # (relative) soft weighting over the whole bank. R55 (2): pair_reverse_prob = each sampled expert candidate (a
+        # pair [x_t, x_t+1] stacked on the feature axis) independently reversed to [x_t+1, x_t] with this probability,
+        # from its own random stream (pair_reverse_seed). early_frames: the matching weight on expert frames t < this is
+        # logged (early_mass).
+        assert select in ("soft", "hard"), select
+        assert candidates in ("sample", "all"), candidates
+        self.select, self.candidates, self.early_frames = select, candidates, int(early_frames)
+        self.pair_reverse_prob = float(pair_reverse_prob)
+        self._rev_gen = None
+        self._rev_seed = int(pair_reverse_seed)
 
         # relative=True: the softmin over the K candidates acts on Lk / mean_k(Lk), the candidates' scores relative
         # to each other, so the temperature means the same thing for every ground cost and alignment objective
@@ -833,6 +850,60 @@ class BestOfK(nn.Module):
         crops = bank[exp_idx, time_idx, :]  # [B,K,T,d]
         return crops
 
+    @torch.no_grad()
+    def _reverse_mask(self, shape, device):
+        if self._rev_gen is None or self._rev_gen.device != torch.device(device):
+            self._rev_gen = torch.Generator(device=device)
+            self._rev_gen.manual_seed(self._rev_seed)
+        return torch.rand(shape, generator=self._rev_gen, device=device) < self.pair_reverse_prob
+
+    def _reverse_pairs(self, crops):
+        """crops [B, K, T, 2d] of stacked pairs [x_t, x_t+1]: each (b, k) candidate reversed with pair_reverse_prob."""
+        B, K, T, d2 = crops.shape
+        assert d2 % 2 == 0, d2
+        m = self._reverse_mask((B, K), crops.device).view(B, K, 1, 1)
+        swapped = torch.cat([crops[..., d2 // 2:], crops[..., : d2 // 2]], dim=-1)
+        return torch.where(m, swapped, crops)
+
+    def _forward_all(self, sim_win, bank, expert_lens):
+        """R55 (1): every valid bank state is a candidate exactly once per query (W = 1). The per-candidate cost is the
+        criterion's on one state against one state (the OT criterion on a 1 x 1 window: its ground cost; checked by
+        tests), computed for the whole bank at once; the (relative) soft weighting is BestOfK's, over the bank."""
+        B, T, d = sim_win.shape
+        assert T == 1, "candidates 'all' needs W = 1"
+        assert self.select == "soft" and self.pair_reverse_prob == 0 and self.input_type == "state"
+        crit = self.criterion
+        assert isinstance(crit, OTSinkhornCriterion) and not crit.segment_offset, "candidates 'all': the OT criterion only"
+        assert crit.cost_type == "huber" or not crit.use_huber_speedup, "candidates 'all': loss_use_huber_speedup must be off"
+        M, Nmax, _ = bank.shape
+        tt = torch.arange(Nmax, device=bank.device)
+        valid = (tt[None, :] < expert_lens[:, None]).reshape(-1)  # [M*Nmax]
+        pool = bank.reshape(M * Nmax, d)[valid]  # [P, d], each state once
+        frame = tt.repeat(M)[valid]  # [P] time index of each pool state in its demonstration
+        x = self.feat(sim_win)[:, 0]  # [B, d]
+        y = self.feat(pool[None])[0]  # [P, d]
+        C, _ = ground_cost_matrix(x[None], y[None], cost_type=crit.cost_type, huber_delta=crit.huber_delta,
+                                  mean_over_dims=crit.step_cost == "expected")
+        Lk = C[0]  # [B, P]: the 1 x 1 OT cost = the ground cost
+        if self.relative:
+            scale = Lk.detach().mean(dim=1, keepdim=True).clamp_min(1e-12)
+            Lk_sel = Lk / scale
+        else:
+            scale = None
+            Lk_sel = Lk
+        loss = -self.tau * torch.logsumexp(-Lk_sel / self.tau, dim=1)
+        if scale is not None:
+            loss = loss * scale.squeeze(1)
+        weights = torch.softmax(-Lk_sel / self.tau, dim=1)  # gradients through the weights, as BestOfK's
+        per_step = (weights * Lk).sum(dim=1, keepdim=True)  # [B, 1]
+        w = weights.detach()
+        info = {"Lk_min": Lk.detach().min(dim=1).values.mean(), "Lk_mean": Lk.detach().mean(dim=1).mean(),
+                "k_eff": (1.0 / (w**2).sum(dim=1)).mean(), "pool_size": torch.tensor(float(pool.shape[0])),
+                "early_mass": (w * (frame < self.early_frames).float()[None]).sum(dim=1).mean()}
+        if self.return_per_step_costs:
+            info["per_step_costs"] = per_step
+        return loss.mean(), info
+
     def forward(
         self,
         sim_seq: torch.Tensor,  # [B, Ts, d]
@@ -871,8 +942,12 @@ class BestOfK(nn.Module):
                 assert expert_lens.shape == (M,), "expert_lens must be [M]"
                 assert (expert_lens <= Nmax).all()
 
+            if self.candidates == "all":
+                return self._forward_all(sim_win, bank, expert_lens)
             expert_ids, starts = self._sample_expert_ids_and_starts(B, self.K, expert_lens, T, device)
             expert_crops = self._gather_crops_from_bank(bank, expert_ids, starts, T)  # [B,K,T,d]
+            if self.pair_reverse_prob > 0:  # R55 (2): reverse sampled expert pairs (separate random stream)
+                expert_crops = self._reverse_pairs(expert_crops)
         elif expert.dim() == 3 and expert.shape[0] == B:
             # per-batch experts [B,N,d]
             N = expert.shape[1]
@@ -900,6 +975,19 @@ class BestOfK(nn.Module):
         else:
             Lk, crit_info = crit_out, {}
 
+        if self.select == "hard":  # R55 (1): the exact minimum over the K candidates
+            k_star = Lk.argmin(dim=1)  # [B]
+            loss = Lk.gather(1, k_star[:, None]).squeeze(1).mean()
+            per_step_costs = crit_info.get("per_step_costs")
+            info = {"Lk": Lk.detach(), "Lk_min": Lk.detach().min(dim=1).values.mean(), "Lk_mean": Lk.detach().mean(dim=1).mean(),
+                    "starts": starts.detach(), "best_idx": k_star.detach(), "k_eff": torch.ones((), device=device)}
+            if per_step_costs is not None and self.return_per_step_costs:
+                info["per_step_costs"] = per_step_costs[torch.arange(B, device=device), k_star]  # [B,T]
+            info["early_mass"] = (starts.gather(1, k_star[:, None]) < self.early_frames).float().mean()
+            if expert.dim() == 3 and expert.shape[0] != B:
+                info["expert_ids"] = expert_ids.detach() if expert_ids is not None else None
+            return loss, info
+
         # ---- Softmin over K ----
         if self.relative:
             scale = Lk.detach().mean(dim=1, keepdim=True).clamp_min(1e-12)
@@ -926,6 +1014,7 @@ class BestOfK(nn.Module):
             "best_idx": Lk.argmin(dim=1).detach(),
             # effective number of candidates, 1 / sum_k w_k^2 (1 = hard argmin, K = plain average)
             "k_eff": (1.0 / (w**2).sum(dim=1)).mean(),
+            "early_mass": (w * (starts < self.early_frames).float()).sum(dim=1).mean(),
         }
         if "row_mass" in crit_info:
             rm = (w.unsqueeze(-1) * crit_info["row_mass"]).sum(dim=1)  # [B,T], selected-candidate row masses

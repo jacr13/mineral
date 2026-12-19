@@ -351,6 +351,13 @@ F_ARMS['f_fix_combn_sn_pos'] = dict(F_ARMS['f_fix_combn_sn'], _positions=True)
 for _w in (1, 2, 4):
     F_ARMS[f'f_fix_pos_win{_w}'] = dict(F_ARMS['f_fix_ot_pos'], loss_sub_window=_w)
 F_ARMS['f_fix_win1_demos1'] = dict(F_ARMS['f_fix_win1'], _n_trajs=1)
+# writer R55 (1), Joao 2026-12-19: candidate availability x selection at W = 1 (SNU); pairs: p11window f_fix_win1 (8 sampled,
+# relative soft, tau 0.1) and p11nearest f_fix_r49_a2 (all states, hard nearest)
+F_ARMS['f_fix_win1_hard'] = dict(F_ARMS['f_fix_win1'], loss_best_of_k_select='hard')  # 8 sampled, exact minimum
+F_ARMS['f_fix_win1_all'] = dict(F_ARMS['f_fix_win1'], loss_best_of_k_candidates='all')  # every bank state once, soft
+# writer R55 (2): ordered pose pairs (p14pos pose mask on both sides, one pair per learner transition, K = 8, relative soft)
+F_ARMS['f_fix_pos_pair'] = dict(F_ARMS['f_fix_pos_win1'], loss_pair_order='chronological')
+F_ARMS['f_fix_pos_pairrev'] = dict(F_ARMS['f_fix_pos_win1'], loss_pair_order='reversed_expert')
 # writer R45 (3), Joao 2026-12-11: is the LayerNorm finding a missing guard? gp10 with LayerNorm plus (a) D's inputs
 # clamped to +-10 after normalisation, (b) non-finite D outputs -> zero reward, non-finite D updates skipped
 F_ARMS['f_fix_adv_gp10_guardclip'] = dict(F_ARMS['f_fix_adv_gp10'], adv_guard_input_clip=10.0)

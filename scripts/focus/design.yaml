@@ -702,3 +702,16 @@ p15trim:
   n_seeds: 5
   tasks: [snu_humanoid]
   arms: [f_fix_r49_a2_trim50start__anneal, f_fix_r49_a2_trim50end__anneal]
+
+# writer R55, Joao 2026-12-19: (1) candidate availability x selection at W = 1 on SNU (hard minimum over 8 sampled;
+# relative soft weighting over every bank state); (2) ordered pose pairs, chronological vs expert pairs reversed with p 0.5
+p16avail:
+  seeds: reported
+  n_seeds: 5
+  tasks: [snu_humanoid]
+  arms: [f_fix_win1_hard__anneal, f_fix_win1_all__anneal]
+p16pair:
+  seeds: reported
+  n_seeds: 5
+  tasks: [snu_humanoid]
+  arms: [f_fix_pos_pair__anneal, f_fix_pos_pairrev__anneal]

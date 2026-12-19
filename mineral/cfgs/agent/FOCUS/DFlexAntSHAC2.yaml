@@ -35,6 +35,10 @@ focus:
   score_function_return: to_go # score-function estimator: to_go (return-to-go) or window (writer R50 (2))
   loss_ot_segment_offset: false # transport cost + ||mean unit direction|| of each segment (writer R50 (1))
   loss_sub_window: null # transport cost on sub-windows of this many steps (must divide the horizon); null = the whole window
+  loss_best_of_k_select: soft # soft | hard: the exact minimum over the candidates (writer R55 (1))
+  loss_best_of_k_candidates: sample # sample (K random segments) | all: every bank state once, W = 1 (writer R55 (1))
+  loss_pair_order: null # null | chronological | reversed_expert: reward on ordered pairs, W = 1 (writer R55 (2))
+  loss_pair_reverse_seed: null # random stream of the expert-pair reversals; null = the run seed + 7919 (writer R55 (2))
   # null = balanced OT (uniform marginals). A float relaxes them
   # (unbalanced OT), so unmatched agent states need not be coupled.
   loss_ot_marginal_rho: null
