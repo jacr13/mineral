@@ -159,3 +159,19 @@ m5clone:
   n_seeds: 3
   tasks: [ant, humanoid, snu_humanoid]
   arms: [cheap-clone]
+
+# 4d: the gate of 4c (tuning seeds): both arms reach 0.9 on Ant on 3 of 3 seeds and do not lose on Humanoid; the cheaper
+# in simulator steps is lmlr (Ant 8.1 M vs 12.3 M, Humanoid 40 M vs 119 M). Reported seeds, six tasks. (SNU: lmlr 0.68,
+# lmplan 0.94 at 921 M steps on tuning seeds.)
+m5gfr:
+  seeds: reported
+  tasks: [hopper, ant, humanoid, snu_humanoid, cheetah, cartpoleswingup]
+  arms: [cheap-gf-lmlr]
+
+# 4e: RTX 3090 timing of the arms without gradients, seed 100, full length, not packed (next to m0time's cheap)
+# Launch: launch.py m5time --gpu_type nvidia_geforce_rtx_3090
+m5time:
+  seeds: reported
+  n_seeds: 1
+  tasks: [hopper, ant, humanoid, snu_humanoid, cheetah, cartpoleswingup]
+  arms: [cheap-s1fd, cheap-gf-lmlr]
