@@ -47,6 +47,13 @@ SETS = {
                        'posw4': 'positions only, W = 4', 'posw32': 'positions only, W = 32',
                        'posadv': 'positions only, adversarial', 'w1n2': 'W = 1, sigma-2 demos', 'w1d1': 'W = 1, one demo'},
                 name='r52_motion', prefix='r52mot', title='R52: positions only on sub-windows, and the robustness of W = 1'),
+    # writer R51 (1) = R50 (1) on Ant and SNU (r50_fidelity.py has Hopper / Humanoid)
+    'r51off': dict(arms={'ot': ('f_fix_ot__anneal', 'p6rerun'), 'off': ('f_fix_r50_off__anneal', 'p12offset'),
+                         'ot_st45': ('f_fix_ot__anneal__st45', 'p12offset'), 'off_st45': ('f_fix_r50_off__anneal__st45', 'p12offset')},
+                   label={'ot': 'clean, transport (paper)', 'off': 'clean, transport + offset',
+                          'ot_st45': '45 % standing, transport (paper)', 'off_st45': '45 % standing, transport + offset'},
+                   name='r51_offset', prefix='r51off', tasks=('ant', 'snu_humanoid'),
+                   title='R51 (1): the stationary-relative transport cost on Ant and SNU Humanoid'),
 }
 SEEDS = (100, 200, 300, 400, 500)
 
@@ -65,6 +72,8 @@ def main():
     ids = R42.run_ids()
     rows = []
     for task, demo in TASKS.items():
+        if task not in S.get('tasks', TASKS):
+            continue
         demos = [x.numpy() for x in R42.load_demos(R42.demo_file(demo), 0, 8)]
         v_exp = float(np.mean([x[:, 5].mean() for x in demos]))
         p_exp = float(np.nanmedian([period_steps(x) for x in demos]))
@@ -115,7 +124,7 @@ def summarize(rows, S=None):
           'Score = protocol return / expert. Length, speed and stride from each final policy\'s own rollouts (16 '
           'episodes); speed and stride / the expert\'s (its eight clean demonstrations).', '',
           '| task | arm | score | length | speed / expert | stride / expert |', '|:-|:-|-:|-:|-:|-:|']
-    for t in TASKS:
+    for t in [t for t in TASKS if t in S.get('tasks', TASKS)]:
         for short in ARMS:
             for q in ('score', 'length', 'speed', 'stride', 'exploded_episodes'):
                 if (t, short, q) in agg:
