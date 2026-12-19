@@ -1,0 +1,5 @@
+# Three-body replay of run 7ee41a58 (m356_alive_s300): its final policy, 64 deterministic and 64 sampled episodes from the task's starts
+# (scripts/focus/dns_walk_replay.py, as R47). The run's resolved_config.yaml and ckpt/final.pth are attached as replay_in (policy only).
+run_dir: replay_in
+ckpts: [ckpt/final.pth]
+episodes: 64
