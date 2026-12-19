@@ -1,0 +1,146 @@
+"""Three-body walking table (Joao, 18-19 Dec): FOCUS (transport reward), FOCUS (spectral-norm discriminator) and the
+constant-reward control on the release's three Millard bodies, measured as R47 (r47_table.py).
+
+usage: python scripts/focus/bodies_table.py
+
+290 muscles (M290C-SRC): R47 itself (results/tables/r47_values.tex; seeds 100-1000, the control 100-500).
+356 / 416 muscles: results/data/bodies_runs.tsv (training runs) and bodies_replays.tsv (replays; the latest row of a name
+wins), seeds 100-500 (control 100-300); each body against its own expert (results/data/bodies_experts.tsv, the chosen
+seed's 128 rollouts, deterministic: distance as r45w_table.py, |speed| over the second half, gait period, task return).
+Per seed, R47's rule (fixed before reading): falls = under half the episodes last the whole 1,000 steps; stands =
+distance under 0.3 m; walks like the expert = distance at least 0.75 of the expert's and period within 25 % of it;
+otherwise moves. Mean and 95 % bootstrap interval over seeds (10 000 resamples). A row is written only when all its seeds
+have a replay.
+Writes results/tables/bodies.md and bodies_values.tex (\\fv{bodies:<m356|m416>:<arm>:<field>}, fields as r47's, and
+\\fv{bodies:<m356|m416>:expert:<dist|speed|period|det>}).
+"""
+import csv
+import json
+import os
+import re
+
+import numpy as np
+
+FOCUS = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../..'))
+RESULTS = os.path.expanduser('~/docker/cluster-supervisor/results')
+DATA = os.path.join(FOCUS, 'results/data')
+TABLES = os.path.join(FOCUS, 'results/tables')
+ARMS = [('fpaper', 'FOCUS, transport reward', 5), ('advsn', 'FOCUS, spectral-norm discriminator', 5),
+        ('alive', 'constant reward (control)', 3)]
+BODIES = {'m356': ('M356C-SRC', '356 muscles (arms, fused hands)'), 'm416': ('M416C-SRC', '416 muscles (arms, hands)')}
+FIELDS = ('dist', 'speed', 'period', 'full', 'ret')
+
+
+def local(run_id, name):
+    p = os.path.join(RESULTS, run_id, 'results', name)
+    return p if os.path.exists(p) else os.path.join(DATA, 'bodies_cache', run_id, 'results', name)
+
+
+def boot(x, rng, n=10000):
+    x = np.asarray(x, float)
+    if len(x) < 2:
+        return float('nan'), float('nan')
+    m = x[rng.integers(0, len(x), (n, len(x)))].mean(1)
+    return float(np.percentile(m, 2.5)), float(np.percentile(m, 97.5))
+
+
+def expert(body):
+    row = next(r for r in csv.DictReader(open(os.path.join(DATA, 'bodies_experts.tsv')), delimiter='\t')
+               if r['body'] == body and r['chosen'] == 'yes')
+    rid = next(f for f in os.listdir(RESULTS) if f.startswith(row['run']))
+    d = os.path.join(RESULTS, rid, 'results', 'expert', 'rollouts')
+    s = json.load(open(os.path.join(d, 'walk_rollouts.json')))
+    z = np.load(os.path.join(d, 'walk_rollouts.npz'))
+    Q, al = z['det_q'], z['det_alive']
+    dist = float(np.mean([np.linalg.norm(Q[k - 1, i, :2] - Q[0, i, :2]) for i, k in enumerate(al)]))
+    return dict(det=s['det']['return_mean'], dist=dist, speed=abs(s['det']['speed_2nd_half']), period=s['det']['period'], run=rid)
+
+
+def r47_rows():
+    v = {}
+    for line in open(os.path.join(TABLES, 'r47_values.tex')):
+        m = re.search(r'fv@r47:(\w+):(\w+)\\endcsname\{([^}]*)\}', line)
+        if m:
+            v[(m.group(1), m.group(2))] = m.group(3)
+    return v
+
+
+def main():
+    train = {r['name']: r for r in csv.DictReader(open(os.path.join(DATA, 'bodies_runs.tsv')), delimiter='\t')}
+    replay = {}
+    for r in csv.DictReader(open(os.path.join(DATA, 'bodies_replays.tsv')), delimiter='\t'):
+        if r['replay_run']:
+            replay[r['name']] = r['replay_run']  # latest row wins
+    rng = np.random.default_rng(0)
+    vals, R = {}, r47_rows()
+    md = ['## Walking in DiffNeuSim on three muscle bodies', '',
+          'Each body against its own expert (the release\'s walking trainer on that body, the release\'s three starts; '
+          '290: the release\'s expert, R47). Mean [95 % bootstrap interval] over seeds; 64 deterministic episodes per seed '
+          'from the task\'s starts. Return: the walking task reward, never seen by the imitators, / that body\'s expert.', '',
+          '| Body | Method | seeds | distance / expert | speed / expert | period / expert | full episodes | task return / expert | behaviour |',
+          '|:-|:-|-:|-:|-:|-:|-:|-:|:-|']
+    for arm, label, _ in ARMS:  # 290: R47's values
+        f = lambda k: f"{R[(arm, k)]} [{R[(arm, k + '_lo')]}, {R[(arm, k + '_hi')]}]"  # noqa: E731
+        beh = ', '.join(f'{b} {R[(arm, b)]}' for b in ('walks', 'falls', 'stands', 'moves') if R.get((arm, b), '0') != '0')
+        md.append(f"| 290 muscles (armless), R47 | {label} | {R[(arm, 'n')]} | {f('dist')} | {f('speed')} | {f('period')} | "
+                  f"{f('full')} | {f('ret')} | {beh} |")
+    for tag, (body, blabel) in BODIES.items():
+        E = expert(body)
+        vals.update({f'bodies:{tag}:expert:{k}': f'{E[k]:.2f}' for k in ('dist', 'speed', 'period')})
+        vals[f'bodies:{tag}:expert:det'] = f"{E['det']:.1f}"
+        md.insert(3, f"{blabel}: expert {E['dist']:.2f} m in 10 s, {E['speed']:.2f} m/s, period {E['period']:.2f} s, "
+                     f"deterministic return {E['det']:.0f} (run {E['run'][:8]}).")
+        for arm, label, n_exp in ARMS:
+            per = []
+            for n, r in sorted(((n, r) for n, r in train.items() if n.startswith(f'{tag}_{arm}_s')),
+                               key=lambda x: int(x[0].rsplit('_s', 1)[1])):
+                if n not in replay:
+                    continue
+                p, s = local(replay[n], 'replay.json'), local(r['train_run'], 'scores.json')
+                if not (os.path.exists(p) and os.path.exists(s)):
+                    continue
+                d = json.load(open(p))['ckpt/final.pth']['deterministic']
+                ret = float(np.mean(json.load(open(s))['eval_scores/episode_rewards']))
+                dist, period = d['distance_mean_m'], d['period']
+                if d['full_frac'] < 0.5:
+                    beh = 'falls'
+                elif dist < 0.3:
+                    beh = 'stands'
+                elif dist >= 0.75 * E['dist'] and np.isfinite(period) and abs(period - E['period']) <= 0.25 * E['period']:
+                    beh = 'walks'
+                else:
+                    beh = 'moves'
+                per.append(dict(dist=dist / E['dist'], speed=abs(d['speed_2nd_half']) / E['speed'], period=period / E['period'],
+                                full=d['full_frac'], ret=ret / E['det'], beh=beh))
+            if len(per) < n_exp:
+                md.append(f'| {blabel} | {label} | {len(per)} of {n_exp} | (waiting for runs / replays) | | | | | |')
+                continue
+            cell = {}
+            for k in FIELDS:
+                x = [q[k] for q in per if np.isfinite(q[k])]
+                m = float(np.mean(x)) if x else float('nan')
+                lo, hi = boot(x, rng)
+                cell[k] = (m, lo, hi, len(x))
+                for sfx, v in (('', m), ('_lo', lo), ('_hi', hi)):
+                    vals[f'bodies:{tag}:{arm}:{k}{sfx}'] = f'{v:.2f}' if np.isfinite(v) else '--'
+            counts = {b: sum(q['beh'] == b for q in per) for b in ('walks', 'falls', 'stands', 'moves')}
+            vals.update({f'bodies:{tag}:{arm}:{b}': str(c) for b, c in counts.items()})
+            vals[f'bodies:{tag}:{arm}:n'] = str(len(per))
+            f = lambda k: (f'{cell[k][0]:.2f} [{cell[k][1]:.2f}, {cell[k][2]:.2f}]' if np.isfinite(cell[k][0]) else '--') + (  # noqa: E731
+                f' (n={cell[k][3]})' if cell[k][3] < len(per) else '')
+            beh = ', '.join(f'{b} {c}' for b, c in counts.items() if c)
+            md.append(f"| {blabel} | {label} | {len(per)} | {f('dist')} | {f('speed')} | {f('period')} | {f('full')} | {f('ret')} | {beh} |")
+    md.insert(3, '290 muscles: expert 12.10 m in 10 s, 1.23 m/s, period 1.02 s (R45 (2)).')
+    md.append('')
+    open(os.path.join(TABLES, 'bodies.md'), 'w').write('\n'.join(md))
+    with open(os.path.join(TABLES, 'bodies_values.tex'), 'w') as fh:
+        fh.write('% generated by scripts/focus/bodies_table.py (focus-dns); one definition per number\n')
+        fh.write('\\providecommand{\\fv}[1]{\\csname fv@#1\\endcsname}\n')
+        for k, v in vals.items():
+            fh.write(f'\\expandafter\\def\\csname fv@{k}\\endcsname{{{v}}}\n')
+    print('\n'.join(md))
+    print(f'{len(vals)} macros')
+
+
+if __name__ == '__main__':
+    main()
