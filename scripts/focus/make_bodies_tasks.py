@@ -29,7 +29,9 @@ VARIANT = "p3"
 SEEDS = {"fpaper": [100, 200, 300, 400, 500], "advsn": [100, 200, 300, 400, 500], "alive": [100, 200, 300]}
 # writer R55 (3) (Joao, 19 Dec): fpaper with the reward on single states (W = 1) against one random expert state (K = 1), as
 # p13wink f_fix_win1_k1__anneal; the rollout stays 32 steps. 416-muscle body only.
-EXTRA = {"w1k1": ("fpaper", dict(loss_sub_window=1, loss_best_of_k_k=1), ["m416"], [100, 200, 300, 400, 500])}
+EXTRA = {"w1k1": ("fpaper", dict(loss_sub_window=1, loss_best_of_k_k=1), ["m416"], [100, 200, 300, 400, 500]),
+         # writer R56 (Joao, 19 Dec): single states with eight candidates (only the window changes from fpaper)
+         "w1k8": ("fpaper", dict(loss_sub_window=1), ["m416"], [100, 200, 300, 400, 500])}
 
 
 def make(body, arm, seed):
