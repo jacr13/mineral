@@ -358,6 +358,9 @@ F_ARMS['f_fix_win1_all'] = dict(F_ARMS['f_fix_win1'], loss_best_of_k_candidates=
 # writer R55 (2): ordered pose pairs (p14pos pose mask on both sides, one pair per learner transition, K = 8, relative soft)
 F_ARMS['f_fix_pos_pair'] = dict(F_ARMS['f_fix_pos_win1'], loss_pair_order='chronological')
 F_ARMS['f_fix_pos_pairrev'] = dict(F_ARMS['f_fix_pos_win1'], loss_pair_order='reversed_expert')
+# writer R57, Joao 2026-12-19: the fixed reward on pose pairs made to see the motion (each the only change from f_fix_pos_pair)
+F_ARMS['f_fix_pos_pair_sg'] = dict(F_ARMS['f_fix_pos_pair'], loss_pair_detach_prev=True)  # (a) [sg(z_t), z_t+1]
+F_ARMS['f_fix_pos_pair_diff'] = dict(F_ARMS['f_fix_pos_pair'], loss_pair_features='pose_diff')  # (b) [z_t+1, dz / s]
 # writer R45 (3), Joao 2026-12-11: is the LayerNorm finding a missing guard? gp10 with LayerNorm plus (a) D's inputs
 # clamped to +-10 after normalisation, (b) non-finite D outputs -> zero reward, non-finite D updates skipped
 F_ARMS['f_fix_adv_gp10_guardclip'] = dict(F_ARMS['f_fix_adv_gp10'], adv_guard_input_clip=10.0)

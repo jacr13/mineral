@@ -39,6 +39,9 @@ focus:
   loss_best_of_k_candidates: sample # sample (K random segments) | all: every bank state once, W = 1 (writer R55 (1))
   loss_pair_order: null # null | chronological | reversed_expert: reward on ordered pairs, W = 1 (writer R55 (2))
   loss_pair_reverse_seed: null # random stream of the expert-pair reversals; null = the run seed + 7919 (writer R55 (2))
+  loss_pair_detach_prev: false # learner query [sg(z_t), z_t+1] (writer R57 (a))
+  loss_pair_features: pair # pair [z_t, z_t+1] | pose_diff [z_t+1, (z_t+1 - z_t) / s] (writer R57 (b))
+  loss_pair_diff_floor: 1.0e-6 # floor of the expert difference std s (writer R57 (b))
   # null = balanced OT (uniform marginals). A float relaxes them
   # (unbalanced OT), so unmatched agent states need not be coupled.
   loss_ot_marginal_rho: null

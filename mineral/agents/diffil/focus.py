@@ -177,6 +177,16 @@ class FOCUS(SHAC):
         # pair reversed with probability 0.5 (BestOfK, its own random stream). Needs loss_sub_window 1.
         _po = self.focus_config.get("loss_pair_order", None)
         self.loss_pair_order = None if _po in (None, "null", "none") else str(_po)
+        # writer R57: (a) loss_pair_detach_prev: the learner query is [sg(z_t), z_t+1] (the reward moves only the state the
+        # action leads to); (b) loss_pair_features "pose_diff": query [z_t+1, (z_t+1 - z_t) / s] against expert
+        # [x_j+1, (x_j+1 - x_j) / s], s = the per-dimension std of the expert's raw pose differences over its demonstrations
+        # (fixed before training, floored at loss_pair_diff_floor). With the running normaliser (no clamp) a normalised
+        # difference times sqrt(var + eps) is the raw difference, so the block is computed as (dz) * sqrt(var + eps) / s.
+        self.loss_pair_detach_prev = bool(self.focus_config.get("loss_pair_detach_prev", False))
+        self.loss_pair_features = str(self.focus_config.get("loss_pair_features", "pair") or "pair")
+        assert self.loss_pair_features in ("pair", "pose_diff"), self.loss_pair_features
+        if (self.loss_pair_detach_prev or self.loss_pair_features != "pair") and self.loss_pair_order is None:
+            raise ValueError("loss_pair_detach_prev / loss_pair_features need loss_pair_order")
         if self.loss_pair_order is not None:
             assert self.loss_pair_order in ("chronological", "reversed_expert"), self.loss_pair_order
             assert self.loss_sub_window == 1, "loss_pair_order needs loss_sub_window 1 (one pair per transition)"
@@ -194,7 +204,21 @@ class FOCUS(SHAC):
             if cfg.get("loss_pair_reverse_seed", None) in (None, "null", "none"):  # R55 (2): its own stream, per run
                 cfg["loss_pair_reverse_seed"] = int(self.full_cfg.get("seed", 0) or 0) + 7919
             if self.loss_pair_order is not None:
-                obs_dim = 2 * obs_dim  # a query is a concatenated pair
+                obs_dim = 2 * obs_dim  # a query is a concatenated pair (pose_diff: pose and scaled difference)
+                if self.loss_pair_features == "pose_diff":
+                    assert self.loss_pair_order == "chronological", "pose_diff: chronological pairs only"
+                    assert self.loss_norm_stats is None and self.network_config.get("encoder", None) is None, "pose_diff: raw obs features"
+                    o, n = self.demos["obs"]["obs"], self.demos["next_obs"]["obs"]
+                    assert bool((self.demos["done"][:, :-1] == 0).all()), "pose_diff: full-length demonstrations"
+                    dims = self.loss_feature_dims if self.loss_feature_dims is not None else list(range(o.shape[-1]))
+                    diff = (n - o)[..., dims].reshape(-1, len(dims)).float()
+                    std = diff.std(dim=0, unbiased=False)
+                    floor = float(self.focus_config.get("loss_pair_diff_floor", 1e-6))
+                    self._pair_floored = [int(dims[i]) for i in torch.nonzero(std < floor).flatten().tolist()]
+                    self._pair_diff_std = std.clamp_min(floor).to(self.device)
+                    print(f"[R57] pose_diff: expert difference std over {diff.shape[0]} transitions, {len(dims)} dims, "
+                          f"min {float(std.min()):.3g} max {float(std.max()):.3g}; floored at {floor:g}: dims {self._pair_floored}",
+                          flush=True)
             self.loss_fn = build_focus_loss(cfg, self.loss_sub_window or self.horizon_len, obs_dim, self.device)
         elif self.imitation_loss_type == "nearest_cosine":  # writer R49 (a2)
             from .chamfer_loss import NearestCosinePooled
@@ -1034,8 +1058,16 @@ class FOCUS(SHAC):
             # length; the bank has no per-demonstration lengths, so every step must be a real transition)
             done = self.demos["done"]
             assert bool((done[:, :-1] == 0).all()), "loss_pair_order: every demonstration must run the bank's full length"
-            obs_z = torch.cat([prev_z, obs_z], dim=-1)  # [B, T, 2d]: [s_t, s_t+1]
-            exp_z = torch.cat([exp_z, nxt_z], dim=-1)  # [M, N, 2d]: [x_j, x_j+1]
+            prev_q = prev_z.detach() if self.loss_pair_detach_prev else prev_z  # R57 (a)
+            if self.loss_pair_features == "pose_diff":  # R57 (b)
+                rms = obs_rms["obs"]
+                dims = self.loss_feature_dims if self.loss_feature_dims is not None else list(range(rms.running_var.shape[0]))
+                k = (torch.sqrt(rms.running_var.float() + rms.eps)[dims] / self._pair_diff_std).detach()
+                obs_z = torch.cat([obs_z, (obs_z - prev_q) * k], dim=-1)  # [B, T, 2d]: [z_t+1, dz / s]
+                exp_z = torch.cat([nxt_z, (nxt_z - exp_z) * k], dim=-1)  # [M, N, 2d]: [x_j+1, dx / s]
+            else:
+                obs_z = torch.cat([prev_q, obs_z], dim=-1)  # [B, T, 2d]: [s_t, s_t+1]
+                exp_z = torch.cat([exp_z, nxt_z], dim=-1)  # [M, N, 2d]: [x_j, x_j+1]
 
         self.timer.start("train/compute_actor_loss/loss_fn")
         if self._a1_transport is not None and self.loss_fn.scale is None:

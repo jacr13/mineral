@@ -715,3 +715,11 @@ p16pair:
   n_seeds: 5
   tasks: [snu_humanoid]
   arms: [f_fix_pos_pair__anneal, f_fix_pos_pairrev__anneal]
+
+# writer R57, Joao 2026-12-19: the fixed pose-pair reward made to see the motion: (a) earlier state detached in the learner
+# query, (b) pose and expert-scaled pose difference; each the only change from f_fix_pos_pair (p16pair)
+p17pair:
+  seeds: reported
+  n_seeds: 5
+  tasks: [snu_humanoid]
+  arms: [f_fix_pos_pair_sg__anneal, f_fix_pos_pair_diff__anneal]
