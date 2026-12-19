@@ -1,0 +1,3 @@
+@mineral/mineral/cfgs/diffneusim/bodies/pose3/pose3_scone_gait_m356.npz
+@mineral/mineral/cfgs/diffneusim/bodies/pose3/pose3_scone_mirror_m356.npz
+@mineral/mineral/cfgs/diffneusim/bodies/pose3/pose3_scone_stand_m356.npz

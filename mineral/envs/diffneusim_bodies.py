@@ -158,10 +158,43 @@ def apply():
 
 
 def resolve(settings):
-    """'@mineral/<path>' values -> absolute paths in this checkout (in place); returns the dict."""
+    """'@mineral/<path>' values -> absolute paths in this checkout (in place); returns the dict. A start-pose list
+    (TASKWALK_INIT_REF) of '@mineral/' clips is rewritten once to a list of absolute paths (a temporary file)."""
     for k, v in list(settings.items()):
         if isinstance(v, str) and v.startswith("@mineral/"):
             p = REPO / v[len("@mineral/"):]
             assert p.exists(), f"{k}={v}: {p} does not exist"
             settings[k] = str(p)
+            if k == "TASKWALK_INIT_REF":
+                settings[k] = str(resolved_list(p))
     return settings
+
+
+def resolved_list(p):
+    """The clip list p with its '@mineral/' lines made absolute (cached per process)."""
+    key = ("list", str(p))
+    if key not in _DONE:
+        import tempfile
+
+        lines = [ln.strip() for ln in p.read_text().splitlines() if ln.strip()]
+        out = []
+        for ln in lines:
+            assert ln.startswith("@mineral/"), f"{p}: {ln} (only '@mineral/' clips)"
+            c = REPO / ln[len("@mineral/"):]
+            assert c.exists(), c
+            out.append(str(c))
+        f = pathlib.Path(tempfile.mkdtemp(prefix="dn_pose3_")) / p.name
+        f.write_text("\n".join(out) + "\n")
+        _DONE[key] = f
+    return _DONE[key]
+
+
+def pose_set(list_path):
+    """train_tw14.POSE_SETS's form for our list (list path, md5, {clip path: md5}): the trainer's pinned pose-set check
+    then holds for it as for the release's, on the files as they are."""
+    import hashlib
+
+    lst = pathlib.Path(list_path)
+    clips = [ln.strip() for ln in lst.read_text().splitlines() if ln.strip()]
+    md5 = lambda f: hashlib.md5(pathlib.Path(f).read_bytes()).hexdigest()  # noqa: E731
+    return (str(lst), md5(lst), {c: md5(c) for c in clips})

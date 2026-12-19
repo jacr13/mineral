@@ -1,0 +1,9 @@
+# Joao, 18-19 Dec (three bodies): the release's walking expert on M356C-SRC with the release's three starts mapped onto
+# this body (mineral/cfgs/diffneusim/bodies/walk_m356_p3_s4.toml; from the standing keyframe alone the trainer stood
+# still on M290C, 19 Dec); 2,000 epochs, 512 worlds, training seed 5; then 128 rollouts of the final checkpoint.
+# Expert rule (fixed 18 Dec, before results): seed 4 if it walks (rollouts in the demos' mode: full_frac >= 0.9 and
+# |speed| in [1.0, 1.6] m/s), else 5, then 6.
+mode: train
+toml: mineral/cfgs/diffneusim/bodies/walk_m356_p3_s4.toml
+seed: 5
+n: 128

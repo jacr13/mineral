@@ -91,7 +91,48 @@ def trainer(a):
     diffneusim_bodies.apply()  # patches at import: the release's modules are imported by its own trainer, in its order
     over = {k: v for k, v in diffneusim_bodies.resolve(dict(s)).items() if s.get(k) != v}
     print(f"[dns_walk] trainer {pathlib.Path(a.toml).name}: settings resolved in this checkout: {over}", flush=True)
+    if "TASKWALK_INIT_REF" in over:  # our start-pose list (the arm bodies): the trainer's pinned pose set is ours
+        _pose_set_for_trainer(over["TASKWALK_INIT_REF"], s.get("D16_TW_RESET"))
     task.with_settings(**over).run(str(out), case=None, refs=None, init=None)
+
+
+def _pose_set_for_trainer(lst, name):
+    """The walking trainer (train_tw14, run by the release as __main__) pins its start-pose set by name to the release's
+    files (POSE_SETS, md5s). For the arm bodies the set of that name is our mapped clips (dns_pose3_bodies.py): the
+    trainer's source is run with POSE_SETS[name] set to our list and its md5s, appended after its definition; its check
+    of the files is otherwise unchanged."""
+    import runpy
+
+    from mineral.envs import diffneusim_bodies
+
+    entry = diffneusim_bodies.pose_set(lst)
+    orig = runpy.run_module
+
+    def run_module(mod_name, *args, **kw):
+        if mod_name != "diffneusim_experiments.train.train_tw14":
+            return orig(mod_name, *args, **kw)
+        import importlib.util
+        import sys as _sys
+        import types
+
+        spec = importlib.util.find_spec(mod_name)
+        src = spec.loader.get_source(mod_name)
+        anchor = "\nfrom diffneusim_experiments.tasks.paths import announce as _announce\n"
+        assert src.count(anchor) == 1 and src.index(anchor) > src.index("POSE_SETS = {"), "train_tw14 changed: no anchor"
+        src = src.replace(anchor, f"\nPOSE_SETS[{name!r}] = {entry!r}  # mineral: the arm body's mapped starts\n" + anchor)
+        mod = types.ModuleType("__main__")
+        mod.__file__, mod.__spec__, mod.__package__ = spec.origin, spec, spec.parent
+        saved = _sys.modules.get("__main__")
+        _sys.modules["__main__"] = mod
+        try:
+            exec(compile(src, spec.origin, "exec"), mod.__dict__)
+        finally:
+            if saved is not None:
+                _sys.modules["__main__"] = saved
+        return mod.__dict__
+
+    runpy.run_module = run_module
+    print(f"[dns_walk] train_tw14 POSE_SETS[{name!r}] = our list {lst} ({len(entry[2])} clips, md5-pinned)", flush=True)
 
 
 def smoke(a):
