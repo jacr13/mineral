@@ -138,6 +138,29 @@ def main():
             beh = ', '.join(f'{b} {c}' for b, c in counts.items() if c)
             md.append(f"| {blabel} | {label} | {len(per)} | {f('dist')} | {f('speed')} | {f('period')} | {f('full')} | {f('ret')} | {beh} |")
     md.insert(3, '290 muscles: expert 12.10 m in 10 s, 1.23 m/s, period 1.02 s (R45 (2)).')
+    # the experts (bodies_experts.tsv): the standing-keyframe experts (all three bodies, seeds 4-6) and the chosen ones
+    ex = list(csv.DictReader(open(os.path.join(DATA, 'bodies_experts.tsv')), delimiter='\t'))
+    kf = [r for r in ex if r['start'] == 'keyframe']
+    stand = [r for r in kf if abs(float(r['sto_speed'])) < 0.1]
+    rets = [float(r['sto_return']) for r in kf]
+    vals.update({'bodies:keyframe:n': str(len(kf)), 'bodies:keyframe:stands': str(len(stand)),
+                 'bodies:keyframe:maxspeed': f"{max(abs(float(r['sto_speed'])) for r in kf):.2f}",
+                 'bodies:keyframe:retmin': f'{min(rets):.0f}', 'bodies:keyframe:retmax': f'{max(rets):.0f}'})
+    p3 = [r for r in ex if r['start'] == 'release pose3 mapped']
+    vals.update({'bodies:mapped:n': str(len(p3)),
+                 'bodies:mapped:walks': str(sum(float(r['sto_full_frac']) >= 0.9 and 1.0 <= abs(float(r['sto_speed'])) <= 1.6 for r in p3)),
+                 'bodies:mapped:retmin': f"{min(float(r['sto_return']) for r in p3):.0f}",
+                 'bodies:mapped:retmax': f"{max(float(r['sto_return']) for r in p3):.0f}"})
+    for r in ex:
+        if r['chosen'] == 'yes':
+            tag = {'M290C-SRC': 'm290', 'M356C-SRC': 'm356', 'M416C-SRC': 'm416'}[r['body']]
+            vals.update({f'bodies:{tag}:expert:sto{k}': f"{abs(float(r[c])):{fmt}}" for k, c, fmt in
+                         (('ret', 'sto_return', '.0f'), ('speed', 'sto_speed', '.2f'), ('period', 'sto_period', '.2f'))})
+    md += ['', f"Experts from the standing keyframe alone (the release's walking trainer, seeds 4-6 on each body): "
+               f"{len(stand)} / {len(kf)} stand still (|speed| <= {vals['bodies:keyframe:maxspeed']} m/s, sampled returns "
+               f"{vals['bodies:keyframe:retmin']} to {vals['bodies:keyframe:retmax']}); with the release's starts mapped onto the "
+               f"arm bodies {vals['bodies:mapped:walks']} / {len(p3)} walk (returns {vals['bodies:mapped:retmin']}-"
+               f"{vals['bodies:mapped:retmax']}). Release 290 expert: sampled return 9275."]
     md.append('')
     open(os.path.join(TABLES, 'bodies.md'), 'w').write('\n'.join(md))
     with open(os.path.join(TABLES, 'bodies_values.tex'), 'w') as fh:
