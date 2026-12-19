@@ -27,6 +27,8 @@ DATA = os.path.join(FOCUS, 'results/data')
 TABLES = os.path.join(FOCUS, 'results/tables')
 ARMS = [('fpaper', 'FOCUS, transport reward', 5), ('advsn', 'FOCUS, spectral-norm discriminator', 5),
         ('alive', 'constant reward (control)', 3)]
+# writer R55 (3): FOCUS with the reward on single states against one random expert state (W = 1, K = 1), 416 muscles only
+EXTRA_ARMS = {'m416': [('w1k1', 'FOCUS, W = 1, K = 1 (R55 (3))', 5)]}
 BODIES = {'m356': ('M356C-SRC', '356 muscles (arms, fused hands)'), 'm416': ('M416C-SRC', '416 muscles (arms, hands)')}
 FIELDS = ('dist', 'speed', 'period', 'full', 'ret')
 
@@ -80,6 +82,7 @@ def main():
             replay[r['name']] = r['replay_run']  # latest row wins
     rng = np.random.default_rng(0)
     vals, R = {}, r47_rows()
+    PER = {}
     md = ['## Walking in DiffNeuSim on three muscle bodies', '',
           'Each body against its own expert (the release\'s walking trainer on that body, the release\'s three starts; '
           '290: the release\'s expert, R47). Mean [95 % bootstrap interval] over seeds; 64 deterministic episodes per seed '
@@ -97,7 +100,7 @@ def main():
         vals[f'bodies:{tag}:expert:det'] = f"{E['det']:.1f}"
         md.insert(3, f"{blabel}: expert {E['dist']:.2f} m in 10 s, {E['speed']:.2f} m/s, period {E['period']:.2f} s, "
                      f"deterministic return {E['det']:.0f} (run {E['run'][:8]}).")
-        for arm, label, n_exp in ARMS:
+        for arm, label, n_exp in ARMS + EXTRA_ARMS.get(tag, []):
             per = []
             for n, r in sorted(((n, r) for n, r in train.items() if n.startswith(f'{tag}_{arm}_s')),
                                key=lambda x: int(x[0].rsplit('_s', 1)[1])):
@@ -117,7 +120,7 @@ def main():
                     beh = 'walks'
                 else:
                     beh = 'moves'
-                per.append(dict(dist=dist / E['dist'], speed=abs(d['speed_2nd_half']) / E['speed'], period=period / E['period'],
+                per.append(dict(seed=int(n.rsplit('_s', 1)[1]), dist=dist / E['dist'], speed=abs(d['speed_2nd_half']) / E['speed'], period=period / E['period'],
                                 full=d['full_frac'], ret=ret / E['det'], beh=beh))
             if len(per) < n_exp:
                 md.append(f'| {blabel} | {label} | {len(per)} of {n_exp} | (waiting for runs / replays) | | | | | |')
@@ -137,6 +140,27 @@ def main():
                 f' (n={cell[k][3]})' if cell[k][3] < len(per) else '')
             beh = ', '.join(f'{b} {c}' for b, c in counts.items() if c)
             md.append(f"| {blabel} | {label} | {len(per)} | {f('dist')} | {f('speed')} | {f('period')} | {f('full')} | {f('ret')} | {beh} |")
+            PER[(tag, arm)] = {q['seed']: q for q in per}
+    # R55 (3): seed-matched differences of W = 1, K = 1 against the 416-muscle controls
+    if ('m416', 'w1k1') in PER:
+        md += ['', '### R55 (3): W = 1, K = 1 against the 416-muscle controls, matched seeds (difference [95 % bootstrap '
+               'interval] · seeds where W = 1, K = 1 is higher)', '', '| vs | distance | speed | period | full episodes | task return |',
+               '|:-|-:|-:|-:|-:|-:|']
+        for ref in ('fpaper', 'advsn', 'alive'):
+            a, b = PER[('m416', 'w1k1')], PER.get(('m416', ref), {})
+            sd = sorted(set(a) & set(b))
+            cells = []
+            for k in FIELDS:
+                d = np.array([a[s_][k] - b[s_][k] for s_ in sd if np.isfinite(a[s_][k]) and np.isfinite(b[s_][k])])
+                if len(d) < 2:
+                    cells.append(f'n={len(d)}')
+                    continue
+                lo, hi = boot(d, rng)
+                cells.append(f'{d.mean():+.2f} [{lo:+.2f}, {hi:+.2f}] · {int((d > 0).sum())}/{len(d)}')
+                vals[f'bodies:m416:w1k1:vs{ref}:{k}'] = f'{d.mean():+.2f}'
+                vals[f'bodies:m416:w1k1:vs{ref}:{k}_lo'] = f'{lo:+.2f}'
+                vals[f'bodies:m416:w1k1:vs{ref}:{k}_hi'] = f'{hi:+.2f}'
+            md.append(f'| {ref} (seeds {", ".join(map(str, sd))}) | ' + ' | '.join(cells) + ' |')
     md.insert(3, '290 muscles: expert 12.10 m in 10 s, 1.23 m/s, period 1.02 s (R45 (2)).')
     # the experts (bodies_experts.tsv): the standing-keyframe experts (all three bodies, seeds 4-6) and the chosen ones
     ex = list(csv.DictReader(open(os.path.join(DATA, 'bodies_experts.tsv')), delimiter='\t'))
