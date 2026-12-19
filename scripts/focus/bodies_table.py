@@ -28,7 +28,7 @@ TABLES = os.path.join(FOCUS, 'results/tables')
 ARMS = [('fpaper', 'FOCUS, transport reward', 5), ('advsn', 'FOCUS, spectral-norm discriminator', 5),
         ('alive', 'constant reward (control)', 3)]
 # writer R55 (3): FOCUS with the reward on single states against one random expert state (W = 1, K = 1), 416 muscles only
-EXTRA_ARMS = {'m416': [('w1k1', 'FOCUS, W = 1, K = 1 (R55 (3))', 5)]}
+EXTRA_ARMS = {'m416': [('w1k1', 'FOCUS, W = 1, K = 1 (R55 (3))', 5), ('w1k8', 'FOCUS, W = 1, K = 8 (R56)', 5)]}
 BODIES = {'m356': ('M356C-SRC', '356 muscles (arms, fused hands)'), 'm416': ('M416C-SRC', '416 muscles (arms, hands)')}
 FIELDS = ('dist', 'speed', 'period', 'full', 'ret')
 
@@ -142,12 +142,15 @@ def main():
             md.append(f"| {blabel} | {label} | {len(per)} | {f('dist')} | {f('speed')} | {f('period')} | {f('full')} | {f('ret')} | {beh} |")
             PER[(tag, arm)] = {q['seed']: q for q in per}
     # R55 (3): seed-matched differences of W = 1, K = 1 against the 416-muscle controls
-    if ('m416', 'w1k1') in PER:
-        md += ['', '### R55 (3): W = 1, K = 1 against the 416-muscle controls, matched seeds (difference [95 % bootstrap '
-               'interval] · seeds where W = 1, K = 1 is higher)', '', '| vs | distance | speed | period | full episodes | task return |',
+    for arm_, refs, title in (('w1k1', ('fpaper', 'advsn', 'alive'), 'R55 (3): W = 1, K = 1'),
+                              ('w1k8', ('fpaper', 'w1k1'), 'R56: W = 1, K = 8')):
+        if ('m416', arm_) not in PER:
+            continue
+        md += ['', f'### {title} against the 416-muscle runs, matched seeds (difference [95 % bootstrap '
+               f'interval] · seeds where {arm_} is higher)', '', '| vs | distance | speed | period | full episodes | task return |',
                '|:-|-:|-:|-:|-:|-:|']
-        for ref in ('fpaper', 'advsn', 'alive'):
-            a, b = PER[('m416', 'w1k1')], PER.get(('m416', ref), {})
+        for ref in refs:
+            a, b = PER[('m416', arm_)], PER.get(('m416', ref), {})
             sd = sorted(set(a) & set(b))
             cells = []
             for k in FIELDS:
@@ -157,9 +160,9 @@ def main():
                     continue
                 lo, hi = boot(d, rng)
                 cells.append(f'{d.mean():+.2f} [{lo:+.2f}, {hi:+.2f}] · {int((d > 0).sum())}/{len(d)}')
-                vals[f'bodies:m416:w1k1:vs{ref}:{k}'] = f'{d.mean():+.2f}'
-                vals[f'bodies:m416:w1k1:vs{ref}:{k}_lo'] = f'{lo:+.2f}'
-                vals[f'bodies:m416:w1k1:vs{ref}:{k}_hi'] = f'{hi:+.2f}'
+                vals[f'bodies:m416:{arm_}:vs{ref}:{k}'] = f'{d.mean():+.2f}'
+                vals[f'bodies:m416:{arm_}:vs{ref}:{k}_lo'] = f'{lo:+.2f}'
+                vals[f'bodies:m416:{arm_}:vs{ref}:{k}_hi'] = f'{hi:+.2f}'
             md.append(f'| {ref} (seeds {", ".join(map(str, sd))}) | ' + ' | '.join(cells) + ' |')
     md.insert(3, '290 muscles: expert 12.10 m in 10 s, 1.23 m/s, period 1.02 s (R45 (2)).')
     # the experts (bodies_experts.tsv): the standing-keyframe experts (all three bodies, seeds 4-6) and the chosen ones
