@@ -16,6 +16,8 @@ R55 (1): candidate availability x selection at W = 1 (cosine cost, relative weig
 R55 (2): ordered pose pairs, chronological (p16pair f_fix_pos_pair__anneal) vs expert pairs reversed with p 0.5
   (f_fix_pos_pairrev__anneal), paired by seed; context (R52, p14pos): one pose (f_fix_pos_win1), unordered W = 2
   (f_fix_pos_win2), positions-only discriminator (f_fix_adv_sn_pos), full-state W = 1 (p11window f_fix_win1). Motion as (1).
+R57 (same table): f_fix_pos_pair_sg__anneal and f_fix_pos_pair_diff__anneal (p17pair) against the plain pair, one pose,
+  the positions-only discriminator and full-state W = 1.
 Writes results/data/r55.tsv, results/tables/r55.md and r55_values.tex (\\fv{r55:<cell>:<stat>}, \\fv{r55:eff:<name>:<d|lo|hi>}).
 """
 import argparse
@@ -46,14 +48,21 @@ CELLS = {  # name: (arm, snapshot batch, rule for the early weight or None)
     'pos1': ('f_fix_pos_win1__anneal', 'p14pos', None),
     'pos2': ('f_fix_pos_win2__anneal', 'p14pos', None),
     'posadv': ('f_fix_adv_sn_pos__anneal', 'p14pos', None),
+    # writer R57: the pose-pair reward with the earlier state detached / with pose and expert-scaled difference
+    'pairsg': ('f_fix_pos_pair_sg__anneal', 'p17pair', None),
+    'pairdiff': ('f_fix_pos_pair_diff__anneal', 'p17pair', None),
 }
 LABEL = {'soft8': '8 sampled, relative soft (p11window)', 'hard8': '8 sampled, hard minimum (new)',
          'softall': 'all 8,000, relative soft (new)', 'hardall': 'all 8,000, hard nearest (a2, p11nearest)',
          'pair': 'pose pairs, chronological (new)', 'pairrev': 'pose pairs, expert reversed p 0.5 (new)',
-         'pos1': 'one pose, W = 1 (R52)', 'pos2': 'poses, unordered W = 2 (R52)', 'posadv': 'positions-only discriminator (R52)'}
+         'pos1': 'one pose, W = 1 (R52)', 'pos2': 'poses, unordered W = 2 (R52)', 'posadv': 'positions-only discriminator (R52)',
+         'pairsg': 'pose pairs, earlier state detached (R57 a)', 'pairdiff': 'pose and scaled difference (R57 b)'}
 EFFECTS = [('avail_hard', 'hardall', 'hard8'), ('avail_soft', 'softall', 'soft8'), ('select_sampled', 'hard8', 'soft8'),
            ('select_all', 'hardall', 'softall'), ('pair_order', 'pair', 'pairrev'), ('pair_vs_pos1', 'pair', 'pos1'),
-           ('pairrev_vs_pos1', 'pairrev', 'pos1')]
+           ('pairrev_vs_pos1', 'pairrev', 'pos1'),
+           ('sg_vs_pair', 'pairsg', 'pair'), ('sg_vs_pos1', 'pairsg', 'pos1'), ('sg_vs_posadv', 'pairsg', 'posadv'),
+           ('sg_vs_full', 'pairsg', 'soft8'), ('diff_vs_pair', 'pairdiff', 'pair'), ('diff_vs_pos1', 'pairdiff', 'pos1'),
+           ('diff_vs_posadv', 'pairdiff', 'posadv'), ('diff_vs_full', 'pairdiff', 'soft8')]
 
 
 def snap(batch, arm):
@@ -171,7 +180,10 @@ def summarize(rows):
     names = {'avail_hard': 'availability under hard selection (all - sampled)', 'avail_soft': 'availability under soft weighting (all - sampled)',
              'select_sampled': 'selection in the sampled pool (hard - soft)', 'select_all': 'selection in the full pool (hard - soft)',
              'pair_order': 'direction: chronological - reversed expert pairs', 'pair_vs_pos1': 'chronological pairs - one pose',
-             'pairrev_vs_pos1': 'reversed pairs - one pose'}
+             'pairrev_vs_pos1': 'reversed pairs - one pose',
+             'sg_vs_pair': 'R57 (a) - plain pairs', 'sg_vs_pos1': 'R57 (a) - one pose', 'sg_vs_posadv': 'R57 (a) - positions-only discriminator',
+             'sg_vs_full': 'R57 (a) - full state W = 1', 'diff_vs_pair': 'R57 (b) - plain pairs', 'diff_vs_pos1': 'R57 (b) - one pose',
+             'diff_vs_posadv': 'R57 (b) - positions-only discriminator', 'diff_vs_full': 'R57 (b) - full state W = 1'}
     for name, a_, b_ in EFFECTS:
         cells = []
         for q in ('score', 'speed'):
