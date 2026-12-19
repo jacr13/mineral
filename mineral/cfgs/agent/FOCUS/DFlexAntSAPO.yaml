@@ -55,6 +55,7 @@ focus:
   bootstrap_episode_end: false # bootstrap V(s') where the env flags a time limit (info episode_end)
   loss_use_detached_prev_obs: true
   loss_best_of_k_k: 8
+  loss_sub_window: null # reward on T / W sub-windows of W states (writer R49 (C), R55 (3)); null = W = T
   loss_best_of_k_tau: 0.5
 
   critic_reward_shapping: true

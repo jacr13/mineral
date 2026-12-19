@@ -155,6 +155,13 @@ class FOCUS(SHAC):
             # no alignment: step t of the agent window is matched to step t of the candidate segment, with the
             # configured ground cost (the same cost as the aligned variants)
             self.imitation_loss_type = "cosine" if self.loss_ot_cost_type == "cosine" else "l2"
+        # writer R49 (C), ported from focus-adv 42abe50 for R55 (3): the transport reward on sub-windows of W states inside
+        # the unchanged rollout (the T steps are cut into T / W consecutive sub-windows, each matched to K expert segments
+        # of length W); None = W = T
+        _w = self.focus_config.get("loss_sub_window", None)
+        self.loss_sub_window = None if _w in (None, "null", "none") or int(_w) == self.horizon_len else int(_w)
+        if self.loss_sub_window is not None and self.horizon_len % self.loss_sub_window:
+            raise ValueError(f"loss_sub_window {self.loss_sub_window} must divide the horizon {self.horizon_len}")
         if self.imitation_loss_type in ["ot", "l2", "cosine", "softdtw", "softdtw_subseq", "orca"]:
             obs_dim = self.num_obs
             if self.network_config.get("encoder", None) is not None:
@@ -164,7 +171,7 @@ class FOCUS(SHAC):
             # one builder for FOCUS and its zeroth-order variants (reward.build_focus_loss)
             cfg = dict(self.focus_config)
             cfg["imitation_loss_type"] = self.imitation_loss_type
-            self.loss_fn = build_focus_loss(cfg, self.horizon_len, obs_dim, self.device)
+            self.loss_fn = build_focus_loss(cfg, self.loss_sub_window or self.horizon_len, obs_dim, self.device)
         elif self.imitation_loss_type == "chamfer_pooled":  # ILD's pooled Chamfer cost per step (R32 (3))
             from .chamfer_loss import ChamferPooledPerStep
 
@@ -584,7 +591,14 @@ class FOCUS(SHAC):
 
             self.timer.start("train/compute_actor_loss/loss_fn")
             if self.loss_time_anchored:
+                assert self.loss_sub_window is None, "loss_sub_window with the time-anchored loss is not supported"
                 loss, info = self.loss_fn(obs_z, exp_z, sim_is_window=True, sim_times=torch.stack(time_window, dim=1))
+            elif self.loss_sub_window is not None:  # as focus-adv: T / W sub-windows of W states, each its own query
+                B, T, d = obs_z.shape
+                W = self.loss_sub_window
+                loss, info = self.loss_fn(obs_z.reshape(B * (T // W), W, d), exp_z, sim_is_window=True)
+                info["per_step_costs"] = info["per_step_costs"].reshape(B, T)
+                info.pop("transport_plans", None)
             else:
                 loss, info = self.loss_fn(obs_z, exp_z, sim_is_window=True)
             self.timer.end("train/compute_actor_loss/loss_fn")
