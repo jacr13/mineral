@@ -47,13 +47,20 @@ def boot(x, rng, n=10000):
 def expert(body):
     row = next(r for r in csv.DictReader(open(os.path.join(DATA, 'bodies_experts.tsv')), delimiter='\t')
                if r['body'] == body and r['chosen'] == 'yes')
-    rid = next(f for f in os.listdir(RESULTS) if f.startswith(row['run']))
+    cache = os.path.join(DATA, 'bodies_cache')
+    rid = next(f for f in os.listdir(RESULTS) + os.listdir(cache) if f.startswith(row['run']))
+    summ = os.path.join(cache, rid, 'expert_summary.json')  # the expert's values, kept when the run's copy is released
     d = os.path.join(RESULTS, rid, 'results', 'expert', 'rollouts')
-    s = json.load(open(os.path.join(d, 'walk_rollouts.json')))
-    z = np.load(os.path.join(d, 'walk_rollouts.npz'))
-    Q, al = z['det_q'], z['det_alive']
-    dist = float(np.mean([np.linalg.norm(Q[k - 1, i, :2] - Q[0, i, :2]) for i, k in enumerate(al)]))
-    return dict(det=s['det']['return_mean'], dist=dist, speed=abs(s['det']['speed_2nd_half']), period=s['det']['period'], run=rid)
+    if os.path.exists(os.path.join(d, 'walk_rollouts.npz')):
+        s = json.load(open(os.path.join(d, 'walk_rollouts.json')))
+        z = np.load(os.path.join(d, 'walk_rollouts.npz'))
+        Q, al = z['det_q'], z['det_alive']
+        dist = float(np.mean([np.linalg.norm(Q[k - 1, i, :2] - Q[0, i, :2]) for i, k in enumerate(al)]))
+        E = dict(det=s['det']['return_mean'], dist=dist, speed=abs(s['det']['speed_2nd_half']), period=s['det']['period'], run=rid)
+        os.makedirs(os.path.dirname(summ), exist_ok=True)
+        json.dump(E, open(summ, 'w'), indent=1)
+        return E
+    return json.load(open(summ))
 
 
 def r47_rows():
