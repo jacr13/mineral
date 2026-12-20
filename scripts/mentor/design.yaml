@@ -156,7 +156,7 @@ m5v5:
 # V3: the round-0 clone policies (Stage I + first fit) for the push test: their checkpoints (m3main keeps none at round 0)
 m5clone:
   seeds: reported
-  n_seeds: 3
+  n_seeds: 10
   tasks: [ant, humanoid, snu_humanoid]
   arms: [cheap-clone]
 
