@@ -31,7 +31,7 @@ SEEDS = {"fpaper": [100, 200, 300, 400, 500], "advsn": [100, 200, 300, 400, 500]
 # p13wink f_fix_win1_k1__anneal; the rollout stays 32 steps. 416-muscle body only.
 EXTRA = {"w1k1": ("fpaper", dict(loss_sub_window=1, loss_best_of_k_k=1), ["m416"], [100, 200, 300, 400, 500]),
          # writer R56 (Joao, 19 Dec): single states with eight candidates (only the window changes from fpaper)
-         "w1k8": ("fpaper", dict(loss_sub_window=1), ["m416"], [100, 200, 300, 400, 500])}
+         "w1k8": ("fpaper", dict(loss_sub_window=1), ["m416", "m356"], [100, 200, 300, 400, 500])}  # m356: writer R61
 
 
 def make(body, arm, seed):
