@@ -361,6 +361,11 @@ F_ARMS['f_fix_pos_pairrev'] = dict(F_ARMS['f_fix_pos_win1'], loss_pair_order='re
 # writer R57, Joao 2026-12-19: the fixed reward on pose pairs made to see the motion (each the only change from f_fix_pos_pair)
 F_ARMS['f_fix_pos_pair_sg'] = dict(F_ARMS['f_fix_pos_pair'], loss_pair_detach_prev=True)  # (a) [sg(z_t), z_t+1]
 F_ARMS['f_fix_pos_pair_diff'] = dict(F_ARMS['f_fix_pos_pair'], loss_pair_features='pose_diff')  # (b) [z_t+1, dz / s]
+# writer R58, Joao 2026-12-20: controls for the single-state reward (each the only change from f_fix_win1)
+F_ARMS['f_fix_sf_win1_lr2e-4'] = dict(F_ARMS['f_fix_ab_score_function_lr2e-4'], loss_sub_window=1)  # (1) score function
+F_ARMS['f_fix_win1_fixed'] = dict(F_ARMS['f_fix_win1'], loss_best_of_k_candidates='fixed')  # (2) 8 states per env, drawn once
+F_ARMS['f_fix_win1_mean'] = dict(F_ARMS['f_fix_win1'], loss_best_of_k_candidates='all',
+                                 loss_best_of_k_select='mean_reward')  # (3) exact mean of the K = 1 reward over the bank
 # writer R45 (3), Joao 2026-12-11: is the LayerNorm finding a missing guard? gp10 with LayerNorm plus (a) D's inputs
 # clamped to +-10 after normalisation, (b) non-finite D outputs -> zero reward, non-finite D updates skipped
 F_ARMS['f_fix_adv_gp10_guardclip'] = dict(F_ARMS['f_fix_adv_gp10'], adv_guard_input_clip=10.0)

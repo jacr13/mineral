@@ -776,8 +776,13 @@ class BestOfK(nn.Module):
         # pair [x_t, x_t+1] stacked on the feature axis) independently reversed to [x_t+1, x_t] with this probability,
         # from its own random stream (pair_reverse_seed). early_frames: the matching weight on expert frames t < this is
         # logged (early_mass).
-        assert select in ("soft", "hard"), select
-        assert candidates in ("sample", "all"), candidates
+        assert select in ("soft", "hard", "mean_reward"), select
+        assert candidates in ("sample", "all", "fixed"), candidates
+        # writer R58 (2): candidates "fixed" = each parallel environment (fixed_group consecutive query rows) draws its K
+        # expert states once (the sampling rule of "sample", from its own stream seeded with fixed_seed) and keeps them for
+        # the whole run. R58 (3): select "mean_reward" (with candidates "all") = the caller maps every candidate's cost to
+        # a reward and averages; BestOfK.all_costs returns the [B, P] costs.
+        self.fixed_group, self.fixed_seed, self._fixed = None, 0, None
         self.select, self.candidates, self.early_frames = select, candidates, int(early_frames)
         self.pair_reverse_prob = float(pair_reverse_prob)
         self._rev_gen = None
@@ -865,6 +870,46 @@ class BestOfK(nn.Module):
         swapped = torch.cat([crops[..., d2 // 2:], crops[..., : d2 // 2]], dim=-1)
         return torch.where(m, swapped, crops)
 
+    @torch.no_grad()
+    def _fixed_candidates(self, B, expert_lens, T, device):
+        """R58 (2): the K candidates of each parallel environment, drawn once (then the same at every call)."""
+        assert self.fixed_group is not None and B % self.fixed_group == 0, (B, self.fixed_group)
+        G = B // self.fixed_group
+        if self._fixed is None:
+            g = torch.Generator(device=device)
+            g.manual_seed(int(self.fixed_seed))
+            valid_ids = torch.where(expert_lens >= T)[0]
+            idx = torch.randint(0, valid_ids.numel(), (G, self.K), device=device, generator=g)
+            ids = valid_ids[idx]
+            max_starts = (expert_lens[ids] - T).clamp_min(0)
+            starts = torch.floor(torch.rand(G, self.K, device=device, generator=g) * (max_starts + 1)).long()
+            self._fixed = (ids, starts)
+            n_early = int((starts < self.early_frames).sum())
+            print(f"[R58] fixed candidates: {G} environments x {self.K} expert states drawn once (seed {self.fixed_seed}); "
+                  f"{n_early} of {G * self.K} lie in the first {self.early_frames} steps", flush=True)
+        ids, starts = self._fixed
+        assert ids.shape[0] == G, (ids.shape, G)
+        return ids.repeat_interleave(self.fixed_group, dim=0), starts.repeat_interleave(self.fixed_group, dim=0)
+
+    def all_costs(self, sim_win, bank, expert_lens=None):
+        """R58 (3): the cost of every query state against every valid bank state, [B, P], and each pool state's frame index
+        (the criterion's 1 x 1 cost, as _forward_all)."""
+        B, T, d = sim_win.shape
+        assert T == 1 and self.input_type == "state"
+        crit = self.criterion
+        assert isinstance(crit, OTSinkhornCriterion) and not crit.segment_offset
+        assert crit.cost_type == "huber" or not crit.use_huber_speedup, "loss_use_huber_speedup must be off"
+        M, Nmax, _ = bank.shape
+        if expert_lens is None:
+            expert_lens = torch.full((M,), Nmax, device=bank.device, dtype=torch.long)
+        tt = torch.arange(Nmax, device=bank.device)
+        valid = (tt[None, :] < expert_lens[:, None]).reshape(-1)
+        pool = bank.detach().reshape(M * Nmax, d)[valid]
+        frame = tt.repeat(M)[valid]
+        C, _ = ground_cost_matrix(self.feat(sim_win)[:, 0][None], self.feat(pool[None])[0][None], cost_type=crit.cost_type,
+                                  huber_delta=crit.huber_delta, mean_over_dims=crit.step_cost == "expected")
+        return C[0], frame
+
     def _forward_all(self, sim_win, bank, expert_lens):
         """R55 (1): every valid bank state is a candidate exactly once per query (W = 1). The per-candidate cost is the
         criterion's on one state against one state (the OT criterion on a 1 x 1 window: its ground cost; checked by
@@ -943,8 +988,12 @@ class BestOfK(nn.Module):
                 assert (expert_lens <= Nmax).all()
 
             if self.candidates == "all":
+                assert self.select != "mean_reward", "mean_reward: the caller uses all_costs"
                 return self._forward_all(sim_win, bank, expert_lens)
-            expert_ids, starts = self._sample_expert_ids_and_starts(B, self.K, expert_lens, T, device)
+            if self.candidates == "fixed":
+                expert_ids, starts = self._fixed_candidates(B, expert_lens, T, device)
+            else:
+                expert_ids, starts = self._sample_expert_ids_and_starts(B, self.K, expert_lens, T, device)
             expert_crops = self._gather_crops_from_bank(bank, expert_ids, starts, T)  # [B,K,T,d]
             if self.pair_reverse_prob > 0:  # R55 (2): reverse sampled expert pairs (separate random stream)
                 expert_crops = self._reverse_pairs(expert_crops)
