@@ -51,18 +51,26 @@ CELLS = {  # name: (arm, snapshot batch, rule for the early weight or None)
     # writer R57: the pose-pair reward with the earlier state detached / with pose and expert-scaled difference
     'pairsg': ('f_fix_pos_pair_sg__anneal', 'p17pair', None),
     'pairdiff': ('f_fix_pos_pair_diff__anneal', 'p17pair', None),
+    # writer R58 (2), (3): a fixed candidate subset per environment; the exact mean of the K = 1 reward over the bank
+    'fixed': ('f_fix_win1_fixed__anneal', 'p18cand', None),
+    'mean': ('f_fix_win1_mean__anneal', 'p18cand', None),
+    'k1': ('f_fix_win1_k1__anneal', 'p13wink', None),
 }
 LABEL = {'soft8': '8 sampled, relative soft (p11window)', 'hard8': '8 sampled, hard minimum (new)',
          'softall': 'all 8,000, relative soft (new)', 'hardall': 'all 8,000, hard nearest (a2, p11nearest)',
          'pair': 'pose pairs, chronological (new)', 'pairrev': 'pose pairs, expert reversed p 0.5 (new)',
          'pos1': 'one pose, W = 1 (R52)', 'pos2': 'poses, unordered W = 2 (R52)', 'posadv': 'positions-only discriminator (R52)',
-         'pairsg': 'pose pairs, earlier state detached (R57 a)', 'pairdiff': 'pose and scaled difference (R57 b)'}
+         'pairsg': 'pose pairs, earlier state detached (R57 a)', 'pairdiff': 'pose and scaled difference (R57 b)',
+         'fixed': '8 fixed per environment, soft (R58 2)', 'mean': 'mean of the K = 1 reward over all 8,000 (R58 3)',
+         'k1': 'one random state, K = 1 (p13wink)'}
 EFFECTS = [('avail_hard', 'hardall', 'hard8'), ('avail_soft', 'softall', 'soft8'), ('select_sampled', 'hard8', 'soft8'),
            ('select_all', 'hardall', 'softall'), ('pair_order', 'pair', 'pairrev'), ('pair_vs_pos1', 'pair', 'pos1'),
            ('pairrev_vs_pos1', 'pairrev', 'pos1'),
            ('sg_vs_pair', 'pairsg', 'pair'), ('sg_vs_pos1', 'pairsg', 'pos1'), ('sg_vs_posadv', 'pairsg', 'posadv'),
            ('sg_vs_full', 'pairsg', 'soft8'), ('diff_vs_pair', 'pairdiff', 'pair'), ('diff_vs_pos1', 'pairdiff', 'pos1'),
-           ('diff_vs_posadv', 'pairdiff', 'posadv'), ('diff_vs_full', 'pairdiff', 'soft8')]
+           ('diff_vs_posadv', 'pairdiff', 'posadv'), ('diff_vs_full', 'pairdiff', 'soft8'),
+           ('fixed_vs_soft8', 'fixed', 'soft8'), ('fixed_vs_softall', 'fixed', 'softall'), ('mean_vs_k1', 'mean', 'k1'),
+           ('mean_vs_soft8', 'mean', 'soft8'), ('mean_vs_softall', 'mean', 'softall'), ('mean_vs_hardall', 'mean', 'hardall')]
 
 
 def snap(batch, arm):
@@ -183,7 +191,10 @@ def summarize(rows):
              'pairrev_vs_pos1': 'reversed pairs - one pose',
              'sg_vs_pair': 'R57 (a) - plain pairs', 'sg_vs_pos1': 'R57 (a) - one pose', 'sg_vs_posadv': 'R57 (a) - positions-only discriminator',
              'sg_vs_full': 'R57 (a) - full state W = 1', 'diff_vs_pair': 'R57 (b) - plain pairs', 'diff_vs_pos1': 'R57 (b) - one pose',
-             'diff_vs_posadv': 'R57 (b) - positions-only discriminator', 'diff_vs_full': 'R57 (b) - full state W = 1'}
+             'diff_vs_posadv': 'R57 (b) - positions-only discriminator', 'diff_vs_full': 'R57 (b) - full state W = 1',
+             'fixed_vs_soft8': 'R58 (2) fixed 8 - fresh 8', 'fixed_vs_softall': 'R58 (2) fixed 8 - all 8,000 soft',
+             'mean_vs_k1': 'R58 (3) exact mean - one random state', 'mean_vs_soft8': 'R58 (3) exact mean - 8 sampled soft',
+             'mean_vs_softall': 'R58 (3) exact mean - all 8,000 soft', 'mean_vs_hardall': 'R58 (3) exact mean - all 8,000 hard (a2)'}
     for name, a_, b_ in EFFECTS:
         cells = []
         for q in ('score', 'speed'):
