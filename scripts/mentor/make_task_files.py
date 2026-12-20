@@ -108,6 +108,10 @@ PARTS = {
                            **TRACK_GATE.get(task, {})},
     # AUDIT (reads the expert's actions): the first fit uses the stored expert actions; the mentor keeps the inverted ones
     'truelabels': {'invert.audit_true_actions': 'labels'},
+    # D4 (20 Dec): SNU, the low-rank solver with more muscle directions (4 temporal modes kept); lraall = all 152
+    'lra20': {'teacher.lr_act': 20},
+    'lra40': {'teacher.lr_act': 40},
+    'lraall': {'teacher.lr_act': 0},
     # V5 (results review of 18 Dec): equal work per label, 20 plan iterations, no adaptive stop
     'fix20': {'teacher.adaptive_tol': 0.0, 'teacher.iters': 20},
     # Step 4 of the run sheet (block G, without simulator gradients). s1fd: Stage I by forward differences, the

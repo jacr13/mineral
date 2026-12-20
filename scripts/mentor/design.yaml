@@ -175,3 +175,26 @@ m5time:
   n_seeds: 1
   tasks: [hopper, ant, humanoid, snu_humanoid, cheetah, cartpoleswingup]
   arms: [cheap-s1fd, cheap-gf-lmlr]
+
+# ---- Requests of 20 Dec (follow-up review) ----
+
+# D4: SNU, action restriction separated from time restriction: lmlr with 4 temporal modes, K 12, 24 rounds, and 20 / 40 /
+# all 152 muscle directions (the 10-direction runs are m5gf cheap-gf-lmlr); tuning seeds
+m6snulr:
+  seeds: tuning
+  tasks: [snu_humanoid]
+  arms: [cheap-gf-lmlr-lra20, cheap-gf-lmlr-lra40, cheap-gf-lmlr-lraall]
+
+# D5: RTX 3090 timing (seed 100, not packed) of corrected CartPole (m5cart cheap) and Humanoid 24 rounds (m4hum24 cheap-r24)
+# Launch: launch.py m6time --gpu_type nvidia_geforce_rtx_3090 --only cartpoleswingup:cheap:100 humanoid:cheap-r24:100
+m6time:
+  seeds: reported
+  n_seeds: 1
+  tasks: [cartpoleswingup, humanoid]
+  arms: [cheap, cheap-r24]
+
+# D6: Humanoid K 12 at the original 12-round budget on the reported seeds (common-horizon check; 0.991 on tuning seeds)
+m6k12:
+  seeds: reported
+  tasks: [humanoid]
+  arms: [cheap-k12]
