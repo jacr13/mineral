@@ -642,7 +642,7 @@ p11nearest:
 # writer R49 (C): the reward's window, W = 1 / 4 / 16 inside the 32-step rollout (paired with f_fix_ot__anneal)
 p11window:
   seeds: reported
-  n_seeds: 5
+  n_seeds: 10  # seeds 600-1000 of f_fix_win1__anneal added by writer R59 (4) (launched with --only, the reported commits)
   tasks: [hopper, ant, humanoid, snu_humanoid]  # Hopper / SNU added by writer R51 (C)
   arms: [f_fix_win1__anneal, f_fix_win4__anneal, f_fix_win16__anneal]
 
@@ -700,7 +700,7 @@ p14rob:
 p15trim:
   seeds: reported
   n_seeds: 5
-  tasks: [snu_humanoid]
+  tasks: [snu_humanoid, ant, humanoid]  # Ant / Humanoid added by writer R59 (1)
   arms: [f_fix_r49_a2_trim50start__anneal, f_fix_r49_a2_trim50end__anneal]
 
 # writer R55, Joao 2026-12-19: (1) candidate availability x selection at W = 1 on SNU (hard minimum over 8 sampled;
@@ -737,3 +737,22 @@ p18cand:
   n_seeds: 5
   tasks: [snu_humanoid]
   arms: [f_fix_win1_fixed__anneal, f_fix_win1_mean__anneal]
+
+# writer R59, Joao 2026-12-20 ("Request all"): (2) K = 64 / 512 fresh candidates at W = 1 (SNU); (3) W = 1 on the
+# 45 %-standing demonstrations (SNU); (5) W = 1 on CartPole swing-up and HalfCheetah (p3main settings of f_fix_ot__anneal).
+# (1) is p15trim on Ant / Humanoid, (4) p11window seeds 600-1000.
+p19k:
+  seeds: reported
+  n_seeds: 5
+  tasks: [snu_humanoid]
+  arms: [f_fix_win1_k64__anneal, f_fix_win1_k512__anneal]
+p19st45:
+  seeds: reported
+  n_seeds: 5
+  tasks: [snu_humanoid]
+  arms: [f_fix_win1__anneal__st45]
+p19bench:
+  seeds: reported
+  n_seeds: 5
+  tasks: [cartpoleswingup, cheetah]
+  arms: [f_fix_win1__anneal]

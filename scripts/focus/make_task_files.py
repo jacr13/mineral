@@ -312,7 +312,7 @@ for _l in (64, 128, 256):
 F_ARMS['f_fix_r49_a2_trim50start'] = dict(F_ARMS['f_fix_r49_a2'], _trim_start=50)
 F_ARMS['f_fix_r49_a2_trim50end'] = dict(F_ARMS['f_fix_r49_a2'], _max_len=950)
 # writer R51 (K), confirmed by Joao 2026-12-18: the W = 1 arm of R49 (C) with K = 1 / 4 expert segments (K = 8 is f_fix_win1)
-for _k in (1, 4):
+for _k in (1, 4, 64, 512):  # 64 / 512: writer R59 (2), the candidate count between 8 and the full bank
     F_ARMS[f'f_fix_win1_k{_k}'] = dict(F_ARMS['f_fix_win1'], loss_best_of_k_k=_k)
 # writer R40 (3): the same three rewards with the reward state-gradient diagnostic logged every 25 epochs (logging only)
 F_ARMS['f_fix_diag_ot'] = dict(F_ARMS['f_fix_ot'], diag_reward_grad_every=25)
