@@ -55,6 +55,11 @@ CELLS = {  # name: (arm, snapshot batch, rule for the early weight or None)
     'fixed': ('f_fix_win1_fixed__anneal', 'p18cand', None),
     'mean': ('f_fix_win1_mean__anneal', 'p18cand', None),
     'k1': ('f_fix_win1_k1__anneal', 'p13wink', None),
+    # writer R59 (2): K = 64 / 512 fresh candidates; (3) W = 1 and W = 32 on the 45 %-standing demonstrations
+    'k64': ('f_fix_win1_k64__anneal', 'p19k', 'soft64'),
+    'k512': ('f_fix_win1_k512__anneal', 'p19k', 'soft512'),
+    'st45w1': ('f_fix_win1__anneal__st45', 'p19st45', None),
+    'st45w32': ('f_fix_ot__anneal__st45', 'p12offset', None),
 }
 LABEL = {'soft8': '8 sampled, relative soft (p11window)', 'hard8': '8 sampled, hard minimum (new)',
          'softall': 'all 8,000, relative soft (new)', 'hardall': 'all 8,000, hard nearest (a2, p11nearest)',
@@ -62,7 +67,9 @@ LABEL = {'soft8': '8 sampled, relative soft (p11window)', 'hard8': '8 sampled, h
          'pos1': 'one pose, W = 1 (R52)', 'pos2': 'poses, unordered W = 2 (R52)', 'posadv': 'positions-only discriminator (R52)',
          'pairsg': 'pose pairs, earlier state detached (R57 a)', 'pairdiff': 'pose and scaled difference (R57 b)',
          'fixed': '8 fixed per environment, soft (R58 2)', 'mean': 'mean of the K = 1 reward over all 8,000 (R58 3)',
-         'k1': 'one random state, K = 1 (p13wink)'}
+         'k1': 'one random state, K = 1 (p13wink)', 'k64': '64 sampled, relative soft (R59 2)',
+         'k512': '512 sampled, relative soft (R59 2)', 'st45w1': 'W = 1 on 45 %-standing demos (R59 3)',
+         'st45w32': 'W = 32 on 45 %-standing demos (ot_st45)'}
 EFFECTS = [('avail_hard', 'hardall', 'hard8'), ('avail_soft', 'softall', 'soft8'), ('select_sampled', 'hard8', 'soft8'),
            ('select_all', 'hardall', 'softall'), ('pair_order', 'pair', 'pairrev'), ('pair_vs_pos1', 'pair', 'pos1'),
            ('pairrev_vs_pos1', 'pairrev', 'pos1'),
@@ -92,8 +99,9 @@ def early_weight(rule, X, bank_flat, frame, draws, gen):
         w = torch.softmax(-(C / C.mean(1, keepdim=True).clamp_min(1e-12)) / 0.1, dim=1)
         return (w * early[None]).sum(1)
     out = torch.zeros(X.shape[0])
+    K = int(rule[4:]) if rule.startswith('soft') and rule[4:].isdigit() else 8  # soft64 / soft512: K sampled candidates
     for _ in range(draws):
-        idx = torch.randint(0, bank_flat.shape[0], (X.shape[0], 8), generator=gen)
+        idx = torch.randint(0, bank_flat.shape[0], (X.shape[0], K), generator=gen)
         C = 1 - (Xn[:, None] * Yn[idx]).sum(-1)  # [n, 8]
         if rule == 'hard8':
             out += early[idx.gather(1, C.argmin(1, keepdim=True)).squeeze(1)]
@@ -194,7 +202,10 @@ def summarize(rows):
              'diff_vs_posadv': 'R57 (b) - positions-only discriminator', 'diff_vs_full': 'R57 (b) - full state W = 1',
              'fixed_vs_soft8': 'R58 (2) fixed 8 - fresh 8', 'fixed_vs_softall': 'R58 (2) fixed 8 - all 8,000 soft',
              'mean_vs_k1': 'R58 (3) exact mean - one random state', 'mean_vs_soft8': 'R58 (3) exact mean - 8 sampled soft',
-             'mean_vs_softall': 'R58 (3) exact mean - all 8,000 soft', 'mean_vs_hardall': 'R58 (3) exact mean - all 8,000 hard (a2)'}
+             'mean_vs_softall': 'R58 (3) exact mean - all 8,000 soft', 'mean_vs_hardall': 'R58 (3) exact mean - all 8,000 hard (a2)',
+             'k64_vs_soft8': 'R59 (2) K = 64 - K = 8', 'k512_vs_soft8': 'R59 (2) K = 512 - K = 8',
+             'k512_vs_softall': 'R59 (2) K = 512 - all 8,000', 'st45_w1_vs_w32': 'R59 (3) 45 % standing: W = 1 - W = 32',
+             'st45w1_vs_clean': 'R59 (3) W = 1: 45 % standing - clean'}
     for name, a_, b_ in EFFECTS:
         cells = []
         for q in ('score', 'speed'):
