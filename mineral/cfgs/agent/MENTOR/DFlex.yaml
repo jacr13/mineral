@@ -22,6 +22,9 @@ network:
 mentor:
   num_actors: ${...task.env.numEnvs}
   rounds: 10
+  # D3: save each round the policy that received the labels and every proposed label with its gate decision
+  # (ckpt/round_<r>_policy.pth, ckpt/round_<r>_labels.pt); files only, training unchanged
+  save_rounds: False
   # > 0: no new round starts once the total simulator steps reach this (budget-matched runs); 0 = rounds only
   max_sim_steps: 0
   # Rewarped tasks only (full-state MENTOR): observation keys ('name', 'name:a:b' slices) and the Stage I rule

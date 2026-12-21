@@ -1937,12 +1937,14 @@ class MENTOR(Agent):
                             'signal/demo_dist_q90': qd[1].item()}
             x, a0, cost = self.label(visited)
             kk = self.last_label_k
+            src = torch.zeros(x.shape[0], dtype=torch.long, device=self.device)  # 0 visited, 1 perturbed, 2 replay
             library_stats = self.bootstrap_library(cost)
             n_perturb = int(cfg.get('augment', {}).get('perturb_batches', 0))
             if n_perturb > 0:  # teacher labels on noisy copies of demo states (DART-style coverage)
                 xp, ap, cp = self.label(self.perturbed_demo_states(n_perturb * int(cfg.teacher.batch)), n_perturb)
                 x, a0, cost = torch.cat([x, xp]), torch.cat([a0, ap]), torch.cat([cost, cp])
                 kk = torch.cat([kk, torch.full_like(self.last_label_k, -1)])
+                src = torch.cat([src, torch.full((xp.shape[0],), 1, dtype=torch.long, device=self.device)])
             aug = cfg.get('augment', {})
             n_replay = int(aug.get('replay_batches', 0))
             if n_replay > 0:  # teacher labels on states reached by noisy replays of the demo actions
@@ -1952,6 +1954,7 @@ class MENTOR(Agent):
                 xr, ar, cr = self.label(xs, n_replay)
                 x, a0, cost = torch.cat([x, xr]), torch.cat([a0, ar]), torch.cat([cost, cr])
                 kk = torch.cat([kk, torch.full_like(self.last_label_k, -1)])
+                src = torch.cat([src, torch.full((xr.shape[0],), 2, dtype=torch.long, device=self.device)])
             threshold = max(gate_tau, cost.quantile(gate_q).item()) if gate_q > 0 else gate_tau
             keep = cost <= threshold
             adv_stats = {}
@@ -1965,6 +1968,8 @@ class MENTOR(Agent):
                     'gate/policy_err_q50': errs[:, 1].median().item(),
                 }
             self.pending_advantage = []
+            if bool(cfg.get('save_rounds', False)):  # D3: the policy that received this round's labels, and the labels
+                self._save_round_labels(x, a0, cost, keep, kk, src, threshold)
             self.data_s = torch.cat([self.data_s, x[keep]])
             self.data_a = torch.cat([self.data_a, a0[keep]])
             self.data_k = torch.cat([self.data_k, kk[keep]])
@@ -2148,6 +2153,20 @@ class MENTOR(Agent):
 
     def set_eval(self):
         self.policy.eval()
+
+    def _save_round_labels(self, x, a0, cost, keep, kk, src, threshold):
+        """mentor.save_rounds (D3): before this round's fit, the policy that received the labels
+        (ckpt/round_<r>_policy.pth, the policy that collected this round's states) and every proposed label with its
+        state, cost, gate decision and origin (ckpt/round_<r>_labels.pt). Writes files only: nothing in training
+        changes (no random draw, no tensor modified)."""
+        r = int(self.round)
+        torch.save({'round': r, 'policy': self.policy.state_dict(), 'agent_steps': self.agent_steps},
+                   os.path.join(self.ckpt_dir, f'round_{r:02d}_policy.pth'))
+        torch.save({'round': r, 'x': x.detach().cpu(), 'a': a0.detach().cpu(), 'cost': cost.detach().cpu(),
+                    'kept': keep.detach().cpu(), 'plan_k': kk.detach().cpu(), 'source': src.detach().cpu(),
+                    'threshold': float(threshold), 'K': int(getattr(self.teacher, 'K', 0)),
+                    'source_names': ['visited', 'perturbed', 'replay']},
+                   os.path.join(self.ckpt_dir, f'round_{r:02d}_labels.pt'))
 
     def save(self, f):
         ckpt = {

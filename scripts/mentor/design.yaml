@@ -198,3 +198,10 @@ m6k12:
   seeds: reported
   tasks: [humanoid]
   arms: [cheap-k12]
+
+# D3 (20 Dec, Joao 22 Dec: launch): when a label helps. The policy and the labels of every round are saved
+# (save_rounds), K 8 / 12 / 16, tuning seeds; analysed by results/first_action (labels at the round they were issued)
+m6d3:
+  seeds: tuning
+  tasks: [hopper, ant, humanoid, snu_humanoid]
+  arms: [cheap-k8-saverounds, cheap-k12-saverounds, cheap-k16-saverounds]

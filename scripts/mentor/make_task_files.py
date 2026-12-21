@@ -112,6 +112,8 @@ PARTS = {
     'lra20': {'teacher.lr_act': 20},
     'lra40': {'teacher.lr_act': 40},
     'lraall': {'teacher.lr_act': 0},
+    # D3 (20 Dec): save the policy and the labels of every round (files only)
+    'saverounds': {'save_rounds': True},
     # V5 (results review of 18 Dec): equal work per label, 20 plan iterations, no adaptive stop
     'fix20': {'teacher.adaptive_tol': 0.0, 'teacher.iters': 20},
     # Step 4 of the run sheet (block G, without simulator gradients). s1fd: Stage I by forward differences, the
