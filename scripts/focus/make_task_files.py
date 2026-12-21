@@ -629,6 +629,8 @@ def arm_task_file(batch, task, arm):
             return derived_task_file(batch, task, arm, re.search(pat, arm), tag)
     if re.search(r'__st[0-9]+$', arm):
         return derived_task_file(batch, task, arm, re.search(r'__st([0-9]+)$', arm), lambda m: f'_stand{int(m.group(1))}')
+    if re.search(r'__dn[0-9.]+$', arm):
+        return drawn_noise_task_file(batch, task, arm)
     if re.search(r'__n[0-9.]+$', arm):
         return noisy_task_file(batch, task, arm)
     if re.search(r'__d[0-9]+$', arm):
@@ -758,6 +760,42 @@ def noisy_task_file(batch, task, arm):
         raise ValueError(f'{arm}: demonstration file {demo} not found in the task file')
     out['logdir'] = f'workdir/focus-{batch}-{task}-{arm}/$(date +%Y%m%d-%H%M%S.%2N)'
     return out
+
+
+# writer R63: one corruption draw per (task, training seed). Noise seed = base + index of the run seed in R63_SEEDS
+# (Hopper 63001-63005, Ant 63006-63010, Humanoid 63011-63015, SNU 63016-63020); the K = 1 and K = 8 arms at sigma 2 get the
+# same draw, and sigma 4 reuses the sigma-2 standard Gaussian draws at twice the amplitude.
+R63_NOISE_BASE = {'hopper': 63001, 'ant': 63006, 'humanoid': 63011, 'snu_humanoid': 63016}
+R63_SEEDS = [100, 200, 300, 400, 500]
+
+
+def _set_drawn_noise(obj, demo, sigma, base):
+    """Add the in-job corruption keys to every demonstration block that loads the clean file; returns the count."""
+    count = 0
+    if isinstance(obj, dict):
+        if str(obj.get('path', '')).endswith(demo) and 'n_trajs' in obj:
+            obj.update(noise_sigma=sigma, noise_seed_base=base, noise_seed_seeds=list(R63_SEEDS))
+            count += 1
+        for v in obj.values():
+            count += _set_drawn_noise(v, demo, sigma, base)
+    elif isinstance(obj, list):
+        for v in obj:
+            count += _set_drawn_noise(v, demo, sigma, base)
+    return count
+
+
+def drawn_noise_task_file(batch, task, arm):
+    """<arm>__dn<sigma>: the arm on the clean 128-episode pool, corrupted in the job (mineral/common/demos.py corrupt_demos,
+    the algorithm of make_noisy_demos.py) with the noise seed of the run's training seed (R63_NOISE_BASE; writer R63). No
+    file is shipped: the job reads the clean pool from the shared inputs. Noise seed 0 reproduces the archived __n<sigma>
+    files exactly (scripts/focus/r63_inputs.py)."""
+    base, sigma = arm.rsplit('__dn', 1)
+    body = arm_task_file(batch, task, base)
+    demo = {**TASKS, **REWARPED_TASKS}[task][0]
+    if _set_drawn_noise(body, demo, float(sigma), R63_NOISE_BASE[task]) == 0:
+        raise ValueError(f'{arm}: demonstration file {demo} not found in the task file')
+    body['logdir'] = f'workdir/focus-{batch}-{task}-{arm}/$(date +%Y%m%d-%H%M%S.%2N)'
+    return body
 
 
 def _set_n_trajs(obj, n):

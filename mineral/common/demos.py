@@ -1,9 +1,47 @@
+import hashlib
+import json
 import os
 
 import torch
 
 
-def get_demos(device, path="", n_trajs=None, subsample_factor=1, max_len=None, trim_start=None):
+def corrupt_demos(d, sigma, seed):
+    """Gaussian corruption of a demonstration pool, the algorithm of scripts/focus/make_noisy_demos.py (writer R62 / R63).
+
+    Every observation gets independent noise of sigma x that dimension's std over the valid steps of the whole pool; the
+    draws come from a dedicated CPU generator seeded with `seed`, one (n, T + 1, ...) block per observation key in key
+    order, so next_obs[t] gets the same noise as obs[t + 1] and the last next_obs of each episode its own draw. The same
+    seed gives the same standard Gaussian draws at every sigma (sigma 4 = twice sigma 2's noise). Works on CPU tensors,
+    returns a new dict (the input is not modified); actions, rewards and done flags are unchanged."""
+    g = torch.Generator().manual_seed(int(seed))
+    lengths = d["lengths"]
+    out = dict(d)
+    out["obs"], out["next_obs"] = {}, {}
+    for k, o in d["obs"].items():
+        n, T = o.shape[:2]
+        valid = torch.arange(T)[None, :] < lengths[:, None]
+        std = o[valid].float().std(0)
+        eps = torch.randn((n, T + 1) + o.shape[2:], generator=g) * (float(sigma) * std)
+        out["obs"][k] = o + eps[:, :T].to(o.dtype)
+        out["next_obs"][k] = d["next_obs"][k] + eps[:, 1 : T + 1].to(o.dtype)
+    return out
+
+
+def obs_digest(obs, next_obs=None):
+    """sha256 (first 16 hex digits) of the observation tensors as loaded (keys in order; next_obs after obs)."""
+    h = hashlib.sha256()
+    for part in (obs, next_obs):
+        if part is None:
+            continue
+        items = part.items() if isinstance(part, dict) else [("", part)]
+        for k, v in items:
+            h.update(str(k).encode())
+            h.update(v.detach().to("cpu").contiguous().numpy().tobytes())
+    return h.hexdigest()[:16]
+
+
+def get_demos(device, path="", n_trajs=None, subsample_factor=1, max_len=None, trim_start=None, noise_sigma=None,
+              noise_seed=None, noise_seed_base=None, noise_seed_seeds=None, run_seed=None):
     """Load and optionally subsample demonstration data from a given path.
 
     Args:
@@ -17,6 +55,11 @@ def get_demos(device, path="", n_trajs=None, subsample_factor=1, max_len=None, t
         trim_start (int or None): drop the first trim_start steps of every trajectory (writer R54: the demonstrations
             without the expert's start from rest); applied before max_len, so max_len counts from the new start.
             Every trajectory must run past the cut (its first done after it).
+        noise_sigma (float or None): corrupt the observations of the whole clean pool in the job (corrupt_demos, the
+            algorithm of make_noisy_demos.py) before anything else; writer R63, repeated corruption draws without
+            shipping files. None = the file as is.
+        noise_seed (int or None): the corruption seed. Or noise_seed_base + noise_seed_seeds.index(run_seed): one draw per
+            training seed (run_seed = the run's seed, passed by the agent).
 
     Returns:
         dict: keys include "obs", optional "next_obs", "act", "done", "rew",
@@ -29,7 +72,23 @@ def get_demos(device, path="", n_trajs=None, subsample_factor=1, max_len=None, t
     n_trajs = int(n_trajs)
     subsample_factor = int(subsample_factor)
 
-    demos_raw = torch.load(path, map_location=device)
+    noise_sigma = None if noise_sigma in (None, "null", "none") else float(noise_sigma)
+    noise_info = None
+    if noise_sigma is not None:
+        if noise_seed_base is not None:
+            assert noise_seed is None, "give noise_seed or noise_seed_base, not both"
+            seeds = [int(x) for x in noise_seed_seeds]
+            assert run_seed is not None and int(run_seed) in seeds, f"run seed {run_seed} not in noise_seed_seeds {seeds}"
+            noise_seed = int(noise_seed_base) + seeds.index(int(run_seed))
+        assert noise_seed is not None, "noise_sigma needs noise_seed or noise_seed_base"
+        clean = torch.load(path, map_location="cpu")
+        assert "noise" not in os.path.basename(path), f"noise_sigma expects a clean pool, got {path}"
+        demos_raw = corrupt_demos(clean, noise_sigma, int(noise_seed))
+        noise_info = dict(source=os.path.basename(path), pool_episodes=int(clean["lengths"].shape[0]), sigma=noise_sigma,
+                          noise_seed=int(noise_seed), run_seed=None if run_seed is None else int(run_seed))
+        del clean
+    else:
+        demos_raw = torch.load(path, map_location=device)
 
     # Random start offsets per trajectory, reused for all fields
     starts = None
@@ -97,5 +156,10 @@ def get_demos(device, path="", n_trajs=None, subsample_factor=1, max_len=None, t
     # Mean expert return over selected trajectories (no subsampling, but first n_trajs)
     rew = _slice(demos_raw["rew"].to(device))
     demos["expert_return"] = rew.sum(dim=1).mean().item()
+
+    if noise_info is not None:
+        noise_info.update(n_trajs=n_trajs, obs_digest=obs_digest(demos["obs"], demos["next_obs"]))
+        demos["noise_info"] = noise_info
+        print("demos-noise: " + json.dumps(noise_info), flush=True)
 
     return demos

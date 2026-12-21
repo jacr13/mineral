@@ -764,3 +764,13 @@ p20noise:
   n_seeds: 5
   tasks: [hopper, ant, humanoid, snu_humanoid]
   arms: [f_fix_win1_k1__anneal__n2, f_fix_win1__anneal__n1, f_fix_win1__anneal__n4]
+
+# writer R63 (Joao): repeated corruption draws for R62's K x sigma interaction. One noise seed per (task, training seed),
+# generated in the job from the clean pool (__dn<sigma>, make_task_files.drawn_noise_task_file); the K = 1 and K = 8 arms
+# at sigma 2 see the same corrupted observations, sigma 4 reuses the draws at twice the amplitude. References (only the
+# draw changes): p20noise f_fix_win1_k1__anneal__n2, p14rob f_fix_win1__anneal__n2, p20noise f_fix_win1__anneal__n4.
+p21draws:
+  seeds: reported
+  n_seeds: 5
+  tasks: [hopper, ant, humanoid, snu_humanoid]
+  arms: [f_fix_win1_k1__anneal__dn2, f_fix_win1__anneal__dn2, f_fix_win1__anneal__dn4]

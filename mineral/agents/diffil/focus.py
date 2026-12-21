@@ -1,4 +1,5 @@
 import collections
+import json
 import os
 from contextlib import nullcontext
 from copy import deepcopy
@@ -41,7 +42,11 @@ class FOCUS(SHAC):
         self.critic_reward_normalize = self.focus_config.get("critic_reward_normalize", False)
 
         demos_config = self.focus_config.get("demos", {})
-        self.demos = get_demos(self.device, **demos_config)
+        self.demos = get_demos(self.device, run_seed=full_cfg.get("seed", None), **demos_config)
+        if "noise_info" in self.demos:  # writer R63: the corruption drawn in the job (source, seed, digest)
+            os.makedirs(self.logdir, exist_ok=True)
+            with open(os.path.join(self.logdir, "demos_noise.json"), "w") as f:
+                json.dump(self.demos["noise_info"], f, indent=1)
 
         # Normaliser of the imitation cost's inputs (the agent's window and the demonstrations). "agent" (default, every
         # reported run): the agent's running obs_rms, the one the actor and critic use. A z-score weights a dimension

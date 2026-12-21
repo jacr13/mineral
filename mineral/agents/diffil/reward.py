@@ -115,7 +115,7 @@ class DetachedOTRewardMixin:
         self.critic_reward_scale = self.focus_config.get("critic_reward_scale", 1.0)
         self.critic_reward_minus_cost = self.focus_config.get("critic_reward_minus_cost", None)
 
-        self.demos = get_demos(self.device, **self.focus_config.get("demos", {}))
+        self.demos = get_demos(self.device, run_seed=self.full_cfg.get("seed", None), **self.focus_config.get("demos", {}))
         with torch.no_grad():
             demo_obs = self._normalize_ot_obs(self.demos["obs"], self.obs_rms)
             demo_z = self._encode_ot_obs(demo_obs)
