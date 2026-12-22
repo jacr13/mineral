@@ -229,7 +229,9 @@ p3time:
          # the main arm and its variants (writer R26, 2026-11-29): their RTX 3090 hours
          f_fix_ot__anneal, f_fix_dtw__anneal, f_fix_noalign__anneal,
          # the L2 + exp main arm and its alignment variants (Joao 2026-12-03)
-         f_fix_ab_l2_exp__anneal, f_fix_dtw_l2_exp__anneal, f_fix_noalign_l2_exp__anneal]
+         f_fix_ab_l2_exp__anneal, f_fix_dtw_l2_exp__anneal, f_fix_noalign_l2_exp__anneal,
+         # the single-state default of paper_focused (writer R65, 2026-12-22): its RTX 3090 hours
+         f_fix_win1__anneal]
 
 # Phase 4 item 4 (2026-11-21): zeroth-order FOCUS. New code commit (one loss builder for FOCUS, FOCUS-PPO and
 # FOCUS-SAC), so the batch has its own control f_main_ot at that commit.
