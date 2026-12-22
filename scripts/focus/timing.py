@@ -1,6 +1,8 @@
 """Wall-clock of every Phase 3 method on one GPU model (RTX 3090), extrapolated from the timing batch.
 
-usage: python scripts/focus/timing.py [--timing p3time] [--main p3main]
+usage: python scripts/focus/timing.py [--timing p3time] [--main p3main] [--arm_main ARM=BATCH[,BATCH] ...]
+  --arm_main: the full runs of ARM come from these batches instead of --main (writer R65: the single-state default
+  f_fix_win1__anneal has its full runs in p11window (Hopper, Ant, Humanoid, SNU) and p19bench (HalfCheetah, CartPole)).
 
 For each method (arm) and task:
   t5      = training seconds of the RTX 3090 timing run (seed 100, 5 % of the budget: make_task_files.BUDGET_SCALE),
@@ -127,12 +129,25 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--timing', default='p3time')
     ap.add_argument('--main', default='p3main')
+    ap.add_argument('--arm_main', action='append', default=[], metavar='ARM=BATCH[,BATCH]')
     a = ap.parse_args()
-    tim, cur, main_runs = timing_runs(a.timing), curves(a.main), manifest(a.main)
-    fin = final_seconds(a.main)
+    tim = timing_runs(a.timing)
+    sources = {a.main: (curves(a.main), manifest(a.main), final_seconds(a.main))}
+    arm_batches = {}
+    for spec in a.arm_main:
+        arm_name, batches = spec.split('=')
+        arm_batches[arm_name] = batches.split(',')
+        for b in arm_batches[arm_name]:
+            if b not in sources:
+                sources[b] = (curves(b), manifest(b), final_seconds(b))
     arms = sorted({arm for _, arm in tim}, key=lambda x: (not x.startswith('f_'), x))
     rows, vals = [], {}
     for arm in arms:
+        cur, main_runs, fin = {}, {}, {}
+        for b in arm_batches.get(arm, [a.main]):
+            cur.update(sources[b][0])
+            main_runs.update({k: v for k, v in sources[b][1].items() if k[1] == arm})
+            fin.update(sources[b][2])
         cells = []
         for task in TASKS:
             c = tim.get((task, arm))
@@ -179,7 +194,8 @@ def main():
                 vals[f'{key}:to09'] = f'{statistics.median(to90) / 3600:.2f}'
         rows.append((arm, cells))
     write_tex(a.timing, rows, vals)
-    print(f'## Wall-clock on RTX 3090 ({a.timing} timing runs, extrapolated with the {a.main} time profiles)\n')
+    extra = ''.join(f'; {k}: {", ".join(v)}' for k, v in arm_batches.items())
+    print(f'## Wall-clock on RTX 3090 ({a.timing} timing runs, extrapolated with the {a.main} time profiles{extra})\n')
     print('Training hours at the budget, median [quartiles] over the full runs\' profiles; time to 0.9 of the expert '
           '(median over the runs that reach it). Evaluation time excluded.\n')
     print('| Arm | ' + ' | '.join(table.TASK_NAMES.get(t, t) if hasattr(table, 'TASK_NAMES') else t
