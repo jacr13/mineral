@@ -62,10 +62,14 @@ DEMOS = {
 FOCUS_ARMS = {"focus": "f_fix_ot__anneal", "focus_dtw": "f_fix_dtw__anneal", "focus_noalign": "f_fix_noalign__anneal"}
 BASELINE_ARMS = {"lwail": "bl_lwail", "opolo": "bl_opolo", "ild": "bl_ild_tuned", "gaifo": "bl_gaifo_tuned",
                  "bco": "bl_bco"}
-ARMS = {**FOCUS_ARMS, **BASELINE_ARMS}
+# The single-state default of paper_focused (R66): its runs are in p11window (Hopper, Ant, Humanoid, SNU) and p19bench
+# (HalfCheetah, CartPole); rendered from a picks TSV only (--picks ... --picks_batches p11window,p19bench), pick "best"
+# under the main clip name noise0_multi[_<style>].mp4, the others with their _<pick> suffix
+DEFAULT_ARMS = {"focus_w1": "f_fix_win1__anneal"}
+ARMS = {**FOCUS_ARMS, **BASELINE_ARMS, **DEFAULT_ARMS}
 LABELS = {"expert": "Expert", "focus": "FOCUS (OT)", "focus_dtw": "FOCUS (soft-DTW)",
           "focus_noalign": "FOCUS (no alignment)", "lwail": "LWAIL", "opolo": "OPOLO", "ild": "ILD",
-          "gaifo": "GAIfO", "bco": "BCO"}
+          "gaifo": "GAIfO", "bco": "BCO", "focus_w1": "FOCUS (single states)"}
 
 # Best state-only baseline per task (highest table mean); rendered clean.
 BEST_BASELINE = {"hopper": "lwail", "ant": "lwail", "humanoid": "ild", "snu_humanoid": "ild", "cheetah": "gaifo",
@@ -169,9 +173,12 @@ def load_picks(path):
 
 
 def load_runs(data_dir, batch="p3main"):
-    """{run_id: snapshot row} of the batch."""
-    with open(Path(data_dir) / f"snapshot_{batch}.tsv") as f:
-        return {r["run_id"]: r for r in csv.DictReader(f, delimiter="\t") if r["batch"] == batch}
+    """{run_id: snapshot row} of the batch (or of several, comma-separated)."""
+    out = {}
+    for b in batch.split(","):
+        with open(Path(data_dir) / f"snapshot_{b}.tsv") as f:
+            out.update({r["run_id"]: r for r in csv.DictReader(f, delimiter="\t") if r["batch"] == b})
+    return out
 
 
 def render_pick(p, args, sel, runs):
@@ -191,7 +198,11 @@ def render_pick(p, args, sel, runs):
            "commit": row["commit"], "eval_return": float(row["return_raw"]),
            "eval_return_norm": float(row["return_norm"]), "eval_episodes": int(row["episodes"]),
            "checkpoint": "ckpt/final.pth"}
-    best = sel.get((task, arm))
+    main_clip = pick == "best" and method in DEFAULT_ARMS  # R66: the best seed is the method's main clip
+    if main_clip:
+        rec = {k: v for k, v in rec.items() if k != "pick"}
+        rec["n_seeds"] = int(p.get("n_seeds", 10))
+    best = None if main_clip else sel.get((task, arm))
     if best is not None and best["run_id"] == row["run_id"]:  # the best seed's clip already exists: point to it
         for style in styles:
             name = clip_name(sigma, True, style)
@@ -208,7 +219,7 @@ def render_pick(p, args, sel, runs):
         return None
     cs = clip_settings(task)
     for style in styles:
-        name = f"{clip_name(sigma, True, style)}_{pick}"
+        name = clip_name(sigma, True, style) + ("" if main_clip else f"_{pick}")
         mp4, meta = out_dir / f"{name}.mp4", out_dir / f"{name}.json"
         if mp4.exists() and meta.exists() and not args.force:
             continue
@@ -431,6 +442,8 @@ def main():
     ap.add_argument("--index", action="store_true", help="only (re)write index.json and README.md")
     ap.add_argument("--picks", default=None, help="TSV of other seeds to render (task, method, pick, seed, run_id, "
                     "score): multi clips at sigma 0 named noise0_multi[_<style>]_<pick>")
+    ap.add_argument("--picks_batches", default="p3main", help="snapshot batch(es) of the picked runs, comma-separated "
+                    "(R66: p11window,p19bench for focus_w1)")
     args = ap.parse_args()
 
     if args.index:
@@ -438,7 +451,7 @@ def main():
         return
     sel = load_selection(args.data)
     if args.picks:
-        runs = load_runs(args.data)
+        runs = load_runs(args.data, args.picks_batches)
         picks = [p for p in load_picks(args.picks)
                  if p["task"] in args.tasks and (args.methods is None or p["method"] in args.methods)]
         if args.list:
