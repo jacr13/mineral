@@ -351,6 +351,10 @@ F_ARMS['f_fix_combn_sn_pos'] = dict(F_ARMS['f_fix_combn_sn'], _positions=True)
 for _w in (1, 2, 4):
     F_ARMS[f'f_fix_pos_win{_w}'] = dict(F_ARMS['f_fix_ot_pos'], loss_sub_window=_w)
 F_ARMS['f_fix_win1_demos1'] = dict(F_ARMS['f_fix_win1'], _n_trajs=1)
+# writer R70, Joao 2026-12-22: the rest of the default's demonstration sweep (the first N clean episodes, as f_fix_demos<N> /
+# f_fix_adv_sn_demos<N>; only n_trajs changes from f_fix_win1, K = 8 candidates kept for N < 8)
+for _n in (2, 4, 16):
+    F_ARMS[f'f_fix_win1_demos{_n}'] = dict(F_ARMS['f_fix_win1'], _n_trajs=_n)
 # writer R55 (1), Joao 2026-12-19: candidate availability x selection at W = 1 (SNU); pairs: p11window f_fix_win1 (8 sampled,
 # relative soft, tau 0.1) and p11nearest f_fix_r49_a2 (all states, hard nearest)
 F_ARMS['f_fix_win1_hard'] = dict(F_ARMS['f_fix_win1'], loss_best_of_k_select='hard')  # 8 sampled, exact minimum
