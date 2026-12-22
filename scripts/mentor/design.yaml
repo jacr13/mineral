@@ -205,3 +205,10 @@ m6d3:
   seeds: tuning
   tasks: [hopper, ant, humanoid, snu_humanoid]
   arms: [cheap-k8-saverounds, cheap-k12-saverounds, cheap-k16-saverounds]
+
+# SNU without gradients with 40 muscle directions on the reported seeds (Joao, 22 Dec): replaces the 10-direction
+# SNU cell of m5gfr (0.667), after D4 (40 directions 0.913 on tuning seeds at about one third of the 152-direction steps)
+m6snu40:
+  seeds: reported
+  tasks: [snu_humanoid]
+  arms: [cheap-gf-lmlr-lra40]
