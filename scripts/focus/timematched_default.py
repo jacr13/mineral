@@ -6,10 +6,14 @@ Same rules as timematched.py (R27): RTX 3090 hours of a run = t5 x T_run(step) /
 timing run; the default's time T1 of a task = the hours at which its first reported seed ends (seeds 100-1000 of p11window
 for Hopper / Ant / Humanoid / SNU, p19bench for HalfCheetah / CartPole); a baseline's score at T1 = its curve interpolated on
 the hours axis, held at its last evaluation if it ends in the last quarter of T1, left out if it ends earlier.
+Only verified profiles enter T1 (writer's R65 input check): a default run counts only if its periodic evaluations bracket
+the timing step s5 (a point at or below s5 and one above it); a run with only its final point would put T_run(s5) at its
+final time and collapse T1 to the short calibration run. Excluded runs are listed; the ten final scores are kept apart.
 T (FOCUS-T's time, timematched.py) is reported next to T1; where T1 > T the __tm runs were not extended for the default and
 the task is reported as such (no reading).
 Macros: \\fv{tm1:<task>:budget_hours}, \\fv{tm1:<task>:T_focust}, \\fv{tm1:<task>:<baseline>:<atT|atTlo|atThi|atTn|held|short>},
-\\fv{tm1:<task>:f_fix_win1__anneal:<mean|lo|hi|n>} (ten-seed mean of the final evaluations). Writes results/tables/
+\\fv{tm1:<task>:f_fix_win1__anneal:<mean|lo|hi|n>} (ten-seed mean of the final evaluations), \\fv{tm1:<task>:profiles} (verified
+profiles behind T1). Writes results/tables/
 timematched_default.md and timematched_default_values.tex.
 """
 import collections
@@ -27,6 +31,12 @@ DEFAULT = 'f_fix_win1__anneal'
 BATCH = {'hopper': 'p11window', 'ant': 'p11window', 'humanoid': 'p11window', 'snu_humanoid': 'p11window',
          'cheetah': 'p19bench', 'cartpoleswingup': 'p19bench'}
 SEEDS = set(range(100, 1001, 100))
+
+
+def bracketed(run, s5):
+    """The run's periodic evaluations (all points but the final one) reach s5 from below and pass it."""
+    steps = run[0]
+    return len(steps) >= 2 and steps[:-1].min() <= s5 < steps.max() and any(steps[:-1] > 0)
 
 
 def load_default():
@@ -58,7 +68,17 @@ def main():
         if (task, DEFAULT) not in tim or len(d) < 10:
             md.append(f'| {table.TASK_NAMES.get(task, task)} | (waiting: timing run or ten default seeds; n={len(d)}) | | | | |')
             continue
-        T1 = min(TM.hours(r, tim[(task, DEFAULT)])[-1] for r in d.values())
+        s5 = tim[(task, DEFAULT)][0]
+        prof = {s: r for s, r in d.items() if bracketed(r, s5)}
+        excluded = sorted(set(d) - set(prof))
+        vals[f'tm1:{task}:profiles'] = str(len(prof))
+        if excluded:
+            md.append(f'| {table.TASK_NAMES.get(task, task)} | | | profiles excluded (not bracketing s5 = {int(s5)}): seeds '
+                      f'{", ".join(map(str, excluded))} | | |')
+        if not prof:
+            md.append(f'| {table.TASK_NAMES.get(task, task)} | (no verified profile: no T1) | | | | |')
+            continue
+        T1 = min(TM.hours(r, tim[(task, DEFAULT)])[-1] for r in prof.values())
         foc = runs.get((task, TM.FOCUS), {})
         T = min(TM.hours(r, tim[(task, TM.FOCUS)])[-1] for r in foc.values())
         vals.update({f'tm1:{task}:budget_hours': f'{T1:.2f}', f'tm1:{task}:T_focust': f'{T:.2f}'})
@@ -66,7 +86,8 @@ def main():
         vals.update({f'tm1:{task}:{DEFAULT}:mean': f'{m:.3f}', f'tm1:{task}:{DEFAULT}:lo': f'{lo:.3f}',
                      f'tm1:{task}:{DEFAULT}:hi': f'{hi:.3f}', f'tm1:{task}:{DEFAULT}:n': str(len(d))})
         name = table.TASK_NAMES.get(task, task)
-        md.append(f'| {name} | {T1:.2f} | {T:.2f} | **default (final, ten seeds)** | {m:.3f} [{lo:.3f}, {hi:.3f}] ({len(d)}) | |')
+        md.append(f'| {name} | {T1:.2f} | {T:.2f} | **default (final, ten seeds; T1 from {len(prof)} profiles)** | '
+                  f'{m:.3f} [{lo:.3f}, {hi:.3f}] ({len(d)}) | |')
         if T1 > T:
             vals[f'tm1:{task}:dearer'] = '1'
             md.append(f'| {name} | {T1:.2f} | {T:.2f} | (default slower than FOCUS-T: no reading, no extension launched) | | |')
