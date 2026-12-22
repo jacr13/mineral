@@ -69,7 +69,7 @@ DEFAULT_ARMS = {"focus_w1": "f_fix_win1__anneal"}
 ARMS = {**FOCUS_ARMS, **BASELINE_ARMS, **DEFAULT_ARMS}
 LABELS = {"expert": "Expert", "focus": "FOCUS (OT)", "focus_dtw": "FOCUS (soft-DTW)",
           "focus_noalign": "FOCUS (no alignment)", "lwail": "LWAIL", "opolo": "OPOLO", "ild": "ILD",
-          "gaifo": "GAIfO", "bco": "BCO", "focus_w1": "FOCUS (single states)"}
+          "gaifo": "GAIfO", "bco": "BCO", "focus_w1": "FOCUS (single states)", "focus_d": "FOCUS-D"}
 
 # Best state-only baseline per task (highest table mean); rendered clean.
 BEST_BASELINE = {"hopper": "lwail", "ant": "lwail", "humanoid": "ild", "snu_humanoid": "ild", "cheetah": "gaifo",
@@ -236,6 +236,69 @@ def render_pick(p, args, sel, runs):
         print(f"[{time.strftime('%H:%M:%S')}] {out['file']}  {out['wall_seconds']:.0f}s  "
               f"returns={[round(x) for x in info['returns']]}  resets={info.get('resets')}", flush=True)
     return rec
+
+
+def render_sweep(p, args, runs):
+    """R68 noise slider: the multi clip(s) of one pick (task, method, sigma, batch, arm, seed, run_id, score) of the
+    fixed-corruption sweep, named sweep_noise<sigma>_multi[_<style>].mp4, provenance in the .json next to it (not in
+    index.json: build_sweep_index writes sweep_index.json)."""
+    from . import render3d
+
+    task, method, sigma = p["task"], p["method"], p["sigma"]
+    row = runs.get(p["run_id"])
+    if row is None or row["task"] != task or row["arm"] != p["arm"] or row["seed"] != p["seed"]:
+        raise ValueError(f"run {p['run_id']} is not {task} {p['arm']} seed {p['seed']} in snapshot_{p['batch']}")
+    logdir = Path(args.results) / row["run_id"] / "results"
+    if not (logdir / "ckpt/final.pth").exists() or not (logdir / "resolved_config.yaml").exists():
+        print(f"MISSING {task}/{method}/sweep{sigma}: run {row['run_id']} not downloaded")
+        return None
+    out_dir = Path(args.out) / task / method
+    out_dir.mkdir(parents=True, exist_ok=True)
+    cs = clip_settings(task)
+    rec = {"task": task, "method": method, "sigma": sigma, "label": LABELS[method], "source": "policy", "sweep": True,
+           "pick": p.get("pick", "median"), "rule": p.get("rule", ""), "batch": p["batch"], "arm": p["arm"],
+           "run_id": row["run_id"], "seed": int(row["seed"]), "commit": row["commit"], "score": float(row["return_norm"]),
+           "eval_return": float(row["return_raw"]), "eval_return_norm": float(row["return_norm"]),
+           "eval_episodes": int(row["episodes"]), "checkpoint": "ckpt/final.pth"}
+    for style in (SNU_STYLES if task == "snu_humanoid" else [None]):
+        name = f"sweep_noise{sigma}_multi" + (f"_{style}" if style else "")
+        mp4, meta = out_dir / f"{name}.mp4", out_dir / f"{name}.json"
+        if mp4.exists() and meta.exists() and not args.force:
+            continue
+        t0 = time.time()
+        info = render3d.render_clip(task, str(mp4), logdir=str(logdir), label=method, n_bodies=args.bodies,
+                                    spacing=args.spacing, style=style, steps=cs["steps"], stride=cs["stride"],
+                                    fps=cs["fps"], size=tuple(args.size))
+        info = {k: v for k, v in info.items() if k not in ("run_cfg",)}
+        out = dict(rec, file=f"{task}/{method}/{name}.mp4", multi=True, rollout=info, wall_seconds=round(time.time() - t0, 1))
+        if style:
+            out["style"] = style
+        meta.write_text(json.dumps(out, indent=1, default=str))
+        print(f"[{time.strftime('%H:%M:%S')}] {out['file']}  {out['wall_seconds']:.0f}s  "
+              f"returns={[round(x) for x in info['returns']]}  resets={info.get('resets')}", flush=True)
+    return rec
+
+
+def build_sweep_index(out):
+    """sweep_index.json: task -> method -> sigma -> files + provenance of the R68 sweep clips."""
+    out = Path(out)
+    idx = {}
+    for meta in sorted(out.glob("*/*/sweep_noise*.json")):
+        m = json.loads(meta.read_text())
+        e = idx.setdefault(m["task"], {}).setdefault(m["method"], {}).setdefault(m["sigma"], {"files": {}})
+        e["files"]["multi" + (f"_{m['style']}" if m.get("style") else "")] = m["file"]
+        for k in ("label", "pick", "rule", "batch", "arm", "run_id", "seed", "commit", "score", "eval_return", "eval_episodes"):
+            e[k] = m[k]
+        e.setdefault("clip_returns", {})["multi" + (f"_{m['style']}" if m.get("style") else "")] = [
+            round(x, 1) for x in m["rollout"].get("returns", [])]
+    doc = {"_about": {"what": "R68 noise slider: median of five seeds (100-500) per method, task and sigma of the "
+                               "fixed-corruption sweep (one corrupted demonstration set per task and sigma, seed 0)",
+                      "generated": time.strftime("%Y-%m-%d %H:%M")}}
+    for t in TASK_ORDER:
+        if t in idx:
+            doc[t] = {m: dict(sorted(v.items(), key=lambda kv: float(kv[0]))) for m, v in idx[t].items()}
+    (out / "sweep_index.json").write_text(json.dumps(doc, indent=1))
+    print(f"wrote {out / 'sweep_index.json'}")
 
 
 def render_job(task, method, sigma, args, sel):
@@ -444,7 +507,28 @@ def main():
                     "score): multi clips at sigma 0 named noise0_multi[_<style>]_<pick>")
     ap.add_argument("--picks_batches", default="p3main", help="snapshot batch(es) of the picked runs, comma-separated "
                     "(R66: p11window,p19bench for focus_w1)")
+    ap.add_argument("--sweep", default=None, help="R68: TSV of sweep picks (task, method, sigma, batch, arm, seed, run_id, "
+                    "score, commit); renders sweep_noise<sigma>_multi clips and writes sweep_index.json")
     args = ap.parse_args()
+
+    if args.sweep:
+        picks = [p for p in load_picks(args.sweep) if p["task"] in args.tasks]
+        runs = load_runs(args.data, ",".join(sorted({p["batch"] for p in picks})))
+        os.chdir(REPO)
+        failed = []
+        for p in picks:
+            try:
+                render_sweep(p, args, runs)
+            except Exception as e:
+                import traceback
+
+                traceback.print_exc()
+                failed.append(f"{p['task']}/{p['method']}/sweep{p['sigma']} {p['run_id']}: {type(e).__name__}: {e}")
+                print(f"FAILED {failed[-1]}", flush=True)
+        build_sweep_index(args.out)
+        if failed:
+            print("failed clips:\n  " + "\n  ".join(failed))
+        return
 
     if args.index:
         build_index(args.out)
