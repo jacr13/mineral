@@ -673,7 +673,7 @@ p12short:
 # writer R51 (K), Joao 2026-12-18: K = 1 / 4 at W = 1 (paired with f_fix_win1__anneal, K = 8, and f_fix_ot__anneal)
 p13wink:
   seeds: reported
-  n_seeds: 5
+  n_seeds: 10  # writer R69 (1): f_fix_win1_k1__anneal at seeds 600-1000 (launched with --only; K = 4 stays at five seeds)
   tasks: [hopper, ant, humanoid, snu_humanoid]
   arms: [f_fix_win1_k1__anneal, f_fix_win1_k4__anneal]
 
@@ -785,3 +785,34 @@ p22matched:
   n_seeds: 5
   tasks: [hopper, ant, humanoid, snu_humanoid]
   arms: [f_fix_ot__anneal__dn4, f_fix_adv_sn__anneal__dn4]
+
+# writer R69, Joao 2026-12-22 ("Request all"): six controls from the 22 Dec reviews. (1) one random state at ten seeds:
+# p13wink n_seeds 10 below (seeds 600-1000 added). (2) the mean reward over the bank on Hopper / Ant / Humanoid. (3) the
+# whole-bank soft arm on Ant (the hard cell is p11nearest f_fix_r49_a2, same reward). (4) no termination for the default
+# and FOCUS-D on the humanoids. (5) the whole-bank soft arm with the bounded map on SNU. (6) the mean reward on R63's
+# sigma-2 draws (in-job __dn2, same noise seed per task and training seed).
+p23mean:
+  seeds: reported
+  n_seeds: 5
+  tasks: [hopper, ant, humanoid]
+  arms: [f_fix_win1_mean__anneal]
+p23all:
+  seeds: reported
+  n_seeds: 5
+  tasks: [ant]
+  arms: [f_fix_win1_all__anneal]
+p23noterm:
+  seeds: reported
+  n_seeds: 5
+  tasks: [humanoid, snu_humanoid]
+  arms: [f_fix_win1__anneal__noterm, f_fix_adv_sn__anneal__noterm]
+p23map:
+  seeds: reported
+  n_seeds: 5
+  tasks: [snu_humanoid]
+  arms: [f_fix_win1_all_expmap__anneal]
+p23meandn:
+  seeds: reported
+  n_seeds: 5
+  tasks: [hopper, ant, humanoid, snu_humanoid]
+  arms: [f_fix_win1_mean__anneal__dn2]
