@@ -60,6 +60,8 @@ CELLS = {  # name: (arm, snapshot batch, rule for the early weight or None)
     'k512': ('f_fix_win1_k512__anneal', 'p19k', 'soft512'),
     'st45w1': ('f_fix_win1__anneal__st45', 'p19st45', None),
     'st45w32': ('f_fix_ot__anneal__st45', 'p12offset', None),
+    # writer R69 (5): the whole-bank soft arm with the bounded map exp(-c) in place of -log(1 - exp(-c) + delta)
+    'softall_exp': ('f_fix_win1_all_expmap__anneal', 'p23map', 'softall'),
 }
 LABEL = {'soft8': '8 sampled, relative soft (p11window)', 'hard8': '8 sampled, hard minimum (new)',
          'softall': 'all 8,000, relative soft (new)', 'hardall': 'all 8,000, hard nearest (a2, p11nearest)',
@@ -69,7 +71,8 @@ LABEL = {'soft8': '8 sampled, relative soft (p11window)', 'hard8': '8 sampled, h
          'fixed': '8 fixed per environment, soft (R58 2)', 'mean': 'mean of the K = 1 reward over all 8,000 (R58 3)',
          'k1': 'one random state, K = 1 (p13wink)', 'k64': '64 sampled, relative soft (R59 2)',
          'k512': '512 sampled, relative soft (R59 2)', 'st45w1': 'W = 1 on 45 %-standing demos (R59 3)',
-         'st45w32': 'W = 32 on 45 %-standing demos (ot_st45)'}
+         'st45w32': 'W = 32 on 45 %-standing demos (ot_st45)',
+         'softall_exp': 'all 8,000, relative soft, bounded map exp(-c) (R69 5)'}
 EFFECTS = [('avail_hard', 'hardall', 'hard8'), ('avail_soft', 'softall', 'soft8'), ('select_sampled', 'hard8', 'soft8'),
            ('select_all', 'hardall', 'softall'), ('pair_order', 'pair', 'pairrev'), ('pair_vs_pos1', 'pair', 'pos1'),
            ('pairrev_vs_pos1', 'pairrev', 'pos1'),
@@ -77,7 +80,8 @@ EFFECTS = [('avail_hard', 'hardall', 'hard8'), ('avail_soft', 'softall', 'soft8'
            ('sg_vs_full', 'pairsg', 'soft8'), ('diff_vs_pair', 'pairdiff', 'pair'), ('diff_vs_pos1', 'pairdiff', 'pos1'),
            ('diff_vs_posadv', 'pairdiff', 'posadv'), ('diff_vs_full', 'pairdiff', 'soft8'),
            ('fixed_vs_soft8', 'fixed', 'soft8'), ('fixed_vs_softall', 'fixed', 'softall'), ('mean_vs_k1', 'mean', 'k1'),
-           ('mean_vs_soft8', 'mean', 'soft8'), ('mean_vs_softall', 'mean', 'softall'), ('mean_vs_hardall', 'mean', 'hardall')]
+           ('mean_vs_soft8', 'mean', 'soft8'), ('mean_vs_softall', 'mean', 'softall'), ('mean_vs_hardall', 'mean', 'hardall'),
+           ('expmap_vs_softall', 'softall_exp', 'softall')]
 
 
 def snap(batch, arm):
