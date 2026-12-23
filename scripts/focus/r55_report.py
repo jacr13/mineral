@@ -207,6 +207,7 @@ def summarize(rows):
              'fixed_vs_soft8': 'R58 (2) fixed 8 - fresh 8', 'fixed_vs_softall': 'R58 (2) fixed 8 - all 8,000 soft',
              'mean_vs_k1': 'R58 (3) exact mean - one random state', 'mean_vs_soft8': 'R58 (3) exact mean - 8 sampled soft',
              'mean_vs_softall': 'R58 (3) exact mean - all 8,000 soft', 'mean_vs_hardall': 'R58 (3) exact mean - all 8,000 hard (a2)',
+             'expmap_vs_softall': 'R69 (5) bounded map exp(-c) - all 8,000 soft (-log map)',
              'k64_vs_soft8': 'R59 (2) K = 64 - K = 8', 'k512_vs_soft8': 'R59 (2) K = 512 - K = 8',
              'k512_vs_softall': 'R59 (2) K = 512 - all 8,000', 'st45_w1_vs_w32': 'R59 (3) 45 % standing: W = 1 - W = 32',
              'st45w1_vs_clean': 'R59 (3) W = 1: 45 % standing - clean'}
