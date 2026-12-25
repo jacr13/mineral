@@ -246,3 +246,17 @@ m7fewt:
     ant: [cheap-r24-d1, cheap-r24-d2, cheap-r24-d4]
     snu_humanoid: [cheap-r24-d1, cheap-r24-d2, cheap-r24-d4]
     humanoid: [cheap-d1, cheap-d2, cheap-d4]
+
+# X2 feasibility pilot (25 Dec): Stage I on noisy demonstrations fails already at sigma 0.1 (relative residual q50 0.5
+# Hopper, 0.36 Ant; clone ~0.03). Full rounds at sigma 0.1 / 0.3, seed 10, the selected schedules (Humanoid r24), to see
+# whether the rounds recover before proposing the 160-run sweep.
+m7noisep:
+  seeds: tuning
+  n_seeds: 1
+  tasks: [hopper, ant, humanoid, snu_humanoid]
+  arms: [cheap-nz01, cheap-nz03, cheap-r24-nz01, cheap-r24-nz03]
+  skip:
+    hopper: [cheap-r24-nz01, cheap-r24-nz03]
+    ant: [cheap-r24-nz01, cheap-r24-nz03]
+    snu_humanoid: [cheap-r24-nz01, cheap-r24-nz03]
+    humanoid: [cheap-nz01, cheap-nz03]
