@@ -840,3 +840,11 @@ p26softtrim:
   n_seeds: 5
   tasks: [snu_humanoid]
   arms: [f_fix_win1_all_trim50start__anneal, f_fix_win1_all_trim50end__anneal]
+
+# writer R74, Joao 2026-12-25: exploratory Warp quadrotor reach-and-hold pilot, FOCUS (W = 1) vs FOCUS-T (W = 32), K = 8, T = 32,
+# tuning seeds 10 / 20 / 30 paired, 4 M steps, 64 worlds, 300-step episodes (make_task_files.DRONE_TASKS)
+p27drone:
+  seeds: tuning
+  n_seeds: 3
+  tasks: [drone]
+  arms: [f_fix_win1__anneal, f_fix_ot__anneal]

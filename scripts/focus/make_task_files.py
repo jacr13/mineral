@@ -30,6 +30,13 @@ TASKS = {
 REWARPED_TASKS = {
     'jumper': ('Rewarped_Jumper_demos64_return2046_len300.pt', 6_200_000),
 }
+# writer R74, Joao 2026-12-25: the Warp quadrotor single-target reach-and-hold task (mineral/envs/drone.py, task suite drone),
+# exploratory pilot; kept apart from TASKS so DFlex batches never include it. 18-d relative observation (position - target,
+# rotation matrix, linear and angular velocity), the same for the policy and the matcher; 300-step episodes, 64 worlds,
+# simulator gradients (no_grad False); demonstrations: the first eight episodes of the SHAC expert's 128 (same frame).
+DRONE_TASKS = {
+    'drone': ('Warp_Drone_demos128_return251_len300.pt', 4_000_000),
+}
 JUMPER_AGENT = dict(
     network=dict(encoder_kwargs=dict(mlp_keys='com_q|com_qd|actions'),
                  actor_kwargs=dict(mlp_kwargs=dict(units=[512, 256])),
@@ -418,7 +425,7 @@ BUDGET_SCALE = {'p3time': 0.05, 'p8probe': 1 / 15}  # p8probe: ~1 M steps on the
 def budget_of(batch, task, arm):
     if arm.endswith('__tm'):
         return tm_budget(task, arm[:-len('__tm')])
-    b = OOPS_BUDGET if arm.startswith('bl_oops') else {**TASKS, **REWARPED_TASKS}[task][1]
+    b = OOPS_BUDGET if arm.startswith('bl_oops') else {**TASKS, **REWARPED_TASKS, **DRONE_TASKS}[task][1]
     return int(b * BUDGET_SCALE.get(batch, 1.0))
 
 
@@ -451,7 +458,7 @@ FIRST_ORDER_ONLY = dict(actor_grad_estimator='pathwise', critic_disabled=False, 
 
 
 def task_file(batch, task, arm):
-    demo, _ = {**TASKS, **REWARPED_TASKS}[task]
+    demo, _ = {**TASKS, **REWARPED_TASKS, **DRONE_TASKS}[task]
     budget = budget_of(batch, task, arm)
     base = REFERENCE if arm == 'ref_otcos' else FINAL if arm.startswith('f_') else DEFAULT
     # every F_ARMS entry must get FINAL (the p0screen8 'fn_' arms are the one recorded exception, see above)
@@ -507,6 +514,10 @@ def task_file(batch, task, arm):
         agent['shac'].update(copy.deepcopy(JUMPER_AGENT['shac']))
         cfg = dict(task=dict(name='Rewarped', env=dict(env_name='Jumper', env_suite='gradsim')), agent=agent,
                    num_envs=32)
+    elif task in DRONE_TASKS:
+        if zo or agent_name != 'FOCUS/DFlexAntSAPO':
+            raise ValueError(f'{arm}: only the default FOCUS agent is set up for {task}')
+        cfg = dict(task=dict(name='Drone', env=dict(env_name='drone', no_grad=False, obs_frame='relative')), agent=agent)
     else:
         cfg = dict(task=dict(name='DFlex', env=dict(env_name=task)), agent=agent)
     return dict(

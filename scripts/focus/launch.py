@@ -32,6 +32,7 @@ RUN_INDEX = os.path.join(FOCUS, 'agent/run_index.tsv')
 COLS = ['batch', 'task', 'arm', 'seed', 'run_id', 'commit', 'task_file', 'budget', 'enqueued_utc', 'note']
 IMAGE = '$HOME/docker/mineral_uv.sif'  # the submitting user's home on the cluster (no fixed home in job files)
 SUPERVISOR = '/home/joao/docker/cluster-supervisor/data'
+PC_IMAGE = 'candidj0/mineral:warp13'  # pilot host pc (Docker, no Slurm); used only for R74 drone tests (Joao, 25 Dec)
 
 
 def git(*args):
@@ -99,7 +100,7 @@ def main():
     ap.add_argument('--priority', type=int, default=50)
     ap.add_argument('--runtime', default='12h')
     ap.add_argument('--gpu_type', default=None)
-    ap.add_argument('--cluster', default=None, help='supervisor cluster (bamboo, yggdrasil); default baobab')
+    ap.add_argument('--cluster', default=None, help='supervisor cluster (bamboo, yggdrasil, pc); default baobab')
     ap.add_argument('--partition', default=None, help='Slurm partition(s) (spawner --partition); default: by runtime')
     ap.add_argument('--gpu_constraint', default='COMPUTE_TYPE_TURING|COMPUTE_TYPE_AMPERE',
                     help='Slurm --constraint; Bamboo: COMPUTE_TYPE_AMPERE (RTX 3090, A100), Yggdrasil: '
@@ -160,7 +161,7 @@ def main():
             continue
         env_file = f'{args.batch}/{task}_{arm}.yaml'
         cmd = ['uv', 'run', '--locked', 'python', 'spawner.py', '--task_name', 'focus', '--env_files', env_file,
-               '--deployment', 'slurm', '--docker', '--docker_image', IMAGE,
+               '--deployment', 'slurm', '--docker', *(['--container', 'docker', '--docker_image', PC_IMAGE] if args.cluster == 'pc' else ['--docker_image', IMAGE]),
                '--gpu_constraint', args.gpu_constraint, '--supervisor_dir', SUPERVISOR,
                '--no-deploy_now', '--priority', str(args.priority), '--runtime', args.runtime,
                '--git_commit', commit, '--git_branch', args.git_branch, '--set', f'seed={seed}']
