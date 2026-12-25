@@ -260,3 +260,48 @@ m7noisep:
     ant: [cheap-r24-nz01, cheap-r24-nz03]
     snu_humanoid: [cheap-r24-nz01, cheap-r24-nz03]
     humanoid: [cheap-nz01, cheap-nz03]
+
+# ---- Requests of 25 Dec, reporting runs (Joao, 25 Dec: launch all) ----
+
+# S2 on the reported seeds: iLQR teacher, Ant with the predeclared calibration gate and the gate-off sensitivity arm,
+# Humanoid gate off; controls m3main cheap (and m4fact cheap-track alongside)
+m7ilqrR:
+  seeds: reported
+  tasks: [ant, humanoid]
+  arms: [cheap-k8-ilqr-gatecal, cheap-k8-ilqr-nogate, cheap-k16-ilqr]
+  skip:
+    ant: [cheap-k16-ilqr]
+    humanoid: [cheap-k8-ilqr-gatecal, cheap-k8-ilqr-nogate]
+
+# X1: first N demonstrations, N = 1 / 2 / 4, reported seeds (N = 8: m3main, m4hum24)
+m7few:
+  seeds: reported
+  tasks: [hopper, ant, humanoid, snu_humanoid]
+  arms: [cheap-d1, cheap-d2, cheap-d4, cheap-r24-d1, cheap-r24-d2, cheap-r24-d4]
+  skip:
+    hopper: [cheap-r24-d1, cheap-r24-d2, cheap-r24-d4]
+    ant: [cheap-r24-d1, cheap-r24-d2, cheap-r24-d4]
+    snu_humanoid: [cheap-r24-d1, cheap-r24-d2, cheap-r24-d4]
+    humanoid: [cheap-d1, cheap-d2, cheap-d4]
+
+# X1 second draw: the nested draw-1 subsets, N = 1 / 2 / 4 / 8, reported seeds (between-draw vs training-seed variation)
+m7draw:
+  seeds: reported
+  tasks: [hopper, ant, humanoid, snu_humanoid]
+  arms: [cheap-draw1-d1, cheap-draw1-d2, cheap-draw1-d4, cheap-draw1-d8, cheap-r24-draw1-d1, cheap-r24-draw1-d2, cheap-r24-draw1-d4, cheap-r24-draw1-d8]
+  skip:
+    hopper: [cheap-r24-draw1-d1, cheap-r24-draw1-d2, cheap-r24-draw1-d4, cheap-r24-draw1-d8]
+    ant: [cheap-r24-draw1-d1, cheap-r24-draw1-d2, cheap-r24-draw1-d4, cheap-r24-draw1-d8]
+    snu_humanoid: [cheap-r24-draw1-d1, cheap-r24-draw1-d2, cheap-r24-draw1-d4, cheap-r24-draw1-d8]
+    humanoid: [cheap-draw1-d1, cheap-draw1-d2, cheap-draw1-d4, cheap-draw1-d8]
+
+# X2: noisy demonstrations, sigma 0.1 / 0.3 / 0.6 / 1, reported seeds (sigma 0: m3main, m4hum24)
+m7noise:
+  seeds: reported
+  tasks: [hopper, ant, humanoid, snu_humanoid]
+  arms: [cheap-nz01, cheap-nz03, cheap-nz06, cheap-nz1, cheap-r24-nz01, cheap-r24-nz03, cheap-r24-nz06, cheap-r24-nz1]
+  skip:
+    hopper: [cheap-r24-nz01, cheap-r24-nz03, cheap-r24-nz06, cheap-r24-nz1]
+    ant: [cheap-r24-nz01, cheap-r24-nz03, cheap-r24-nz06, cheap-r24-nz1]
+    snu_humanoid: [cheap-r24-nz01, cheap-r24-nz03, cheap-r24-nz06, cheap-r24-nz1]
+    humanoid: [cheap-nz01, cheap-nz03, cheap-nz06, cheap-nz1]
