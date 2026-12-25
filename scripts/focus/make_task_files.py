@@ -36,7 +36,10 @@ REWARPED_TASKS = {
 # simulator gradients (no_grad False); demonstrations: the first eight episodes of the SHAC expert's 128 (same frame).
 DRONE_TASKS = {
     'drone': ('Warp_Drone_demos128_return251_len300.pt', 4_000_000),
+    # writer R75 / R76: the same task at 10 M steps (linear schedule over the 10 M), with kept snapshots (DRONE_SNAPSHOTS)
+    'drone10m': ('Warp_Drone_demos128_return251_len300.pt', 10_000_000),
 }
+DRONE_SNAPSHOTS = [500_000, 1_000_000, 1_500_000, 2_000_000, 3_000_000, 4_000_000]  # R75: ckpt/snap_<k>k.pth, plus final
 JUMPER_AGENT = dict(
     network=dict(encoder_kwargs=dict(mlp_keys='com_q|com_qd|actions'),
                  actor_kwargs=dict(mlp_kwargs=dict(units=[512, 256])),
@@ -518,6 +521,8 @@ def task_file(batch, task, arm):
         if zo or agent_name != 'FOCUS/DFlexAntSAPO':
             raise ValueError(f'{arm}: only the default FOCUS agent is set up for {task}')
         cfg = dict(task=dict(name='Drone', env=dict(env_name='drone', no_grad=False, obs_frame='relative')), agent=agent)
+        if task == 'drone10m':
+            agent['snapshot_steps'] = list(DRONE_SNAPSHOTS)
     else:
         cfg = dict(task=dict(name='DFlex', env=dict(env_name=task)), agent=agent)
     return dict(
@@ -642,6 +647,8 @@ def arm_task_file(batch, task, arm):
         return noterm_task_file(batch, task, arm)
     if arm.endswith('__ck10'):
         return ck10_task_file(batch, task, arm)
+    if arm.endswith('__dist'):
+        return dist_task_file(batch, task, arm)
     if arm.endswith('__anneal'):
         return anneal_task_file(batch, task, arm)
     if re.search(r'__n[0-9.]+lp$', arm):
@@ -755,6 +762,22 @@ def anneal_task_file(batch, task, arm):
         raise ValueError(f'{arm}: not a SHAC-family arm with max_epochs')
     per_epoch = 64 * int(shac.get('horizon_len', 32))
     shac['max_epochs'] = -(-int(shac['max_agent_steps']) // per_epoch)
+    body['logdir'] = f'workdir/focus-{batch}-{task}-{arm}/$(date +%Y%m%d-%H%M%S.%2N)'
+    return body
+
+
+def dist_task_file(batch, task, arm):
+    """<arm>__dist (writer R75 / R76, Warp Drone only): the 18-d relative observation plus the target distance, the
+    Euclidean norm of the raw position - target in metres (19-d), for the policy, the critic and the matcher /
+    discriminator alike: the env's obs_frame 'relative_dist' for learner states (terminal observations included) and
+    append_norm [0, 3] for the demonstrations (obs and next_obs), both before the running normalisation."""
+    if task not in DRONE_TASKS:
+        raise ValueError(f'{arm}: __dist is defined for the Warp Drone only')
+    body = arm_task_file(batch, task, arm[: -len('__dist')])
+    if body['task']['env'].get('obs_frame') != 'relative':
+        raise ValueError(f'{arm}: expected the relative frame')
+    body['task']['env']['obs_frame'] = 'relative_dist'
+    body['agent']['focus']['demos']['append_norm'] = [0, 3]
     body['logdir'] = f'workdir/focus-{batch}-{task}-{arm}/$(date +%Y%m%d-%H%M%S.%2N)'
     return body
 

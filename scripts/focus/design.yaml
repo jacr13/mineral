@@ -848,3 +848,20 @@ p27drone:
   n_seeds: 3
   tasks: [drone]
   arms: [f_fix_win1__anneal, f_fix_ot__anneal]
+
+# writer R75, Joao 2026-12-25: Warp Drone follow-up at 10 M steps (linear schedule over the 10 M, from scratch), FOCUS (W = 1)
+# and FOCUS-T (W = 32) on the 18-d relative state and on the 19-d state plus target distance (__dist), tuning seeds paired;
+# snapshots at 0.5 / 1 / 1.5 / 2 / 3 / 4 M plus final (make_task_files.DRONE_SNAPSHOTS)
+p28drone10m:
+  seeds: tuning
+  n_seeds: 3
+  tasks: [drone10m]
+  arms: [f_fix_win1__anneal, f_fix_ot__anneal, f_fix_win1__anneal__dist, f_fix_ot__anneal__dist]
+
+# writer R76, Joao 2026-12-25: FOCUS-D (the paper's f_fix_adv_sn: spectral normalisation, consecutive states, no transport,
+# replay or gradient penalty) on the same task, both representations, alongside p28drone10m
+p29drone10madv:
+  seeds: tuning
+  n_seeds: 3
+  tasks: [drone10m]
+  arms: [f_fix_adv_sn__anneal, f_fix_adv_sn__anneal__dist]

@@ -73,7 +73,9 @@ def cells(batch):
 # task -> (gpu_share, expected hours when sharing a GPU, GPU memory GB). Humanoid / SNU Humanoid fill a GPU alone.
 PACK = {'cartpoleswingup': (0.3, 1.0, 1.5), 'hopper': (0.3, 2.5, 1.5), 'cheetah': (0.5, 2.5, 1.5), 'ant': (0.5, 3.0, 1.5),
         # Warp Drone (R74, pc RTX 4090): 65 k steps in 30 s alone, 0.3 GB peak, so 4 M steps ~0.5 h alone; 2 h bound packed
-        'drone': (0.3, 2.0, 3.0)}
+        'drone': (0.3, 2.0, 3.0),
+        # R75 / R76 at 10 M steps: R74's 4 M took 0.78 h with four packed on the 4090, so ~2 h; 4 h bound (FOCUS-D unmeasured)
+        'drone10m': (0.3, 4.0, 3.0)}
 # Time-matched baselines (<baseline>__tm, R25) on Humanoid / SNU: no backpropagation through the simulator, so they are
 # packed two per GPU; their runs are long (up to ~7 h training alone), so launch them --resumable (Joao 2026-11-28).
 PACK_TM = {'humanoid': (0.5, 8.0, 3.0), 'snu_humanoid': (0.5, 8.0, 3.0)}

@@ -167,6 +167,13 @@ def abs_obs_from_state(body_q, body_qd, target):
     return torch.cat([body_q[:, 0:3], target, quat_to_mat(body_q[:, 3:7]), body_qd[:, 3:6], body_qd[:, 0:3]], -1)
 
 
+def append_dist(obs):
+    """Relative observation [..., D] -> [..., D + 1]: the Euclidean norm of channels 0:3 (position - target, metres)
+    appended (writer R75, obs_frame 'relative_dist'). Used unchanged for demonstrations (common/demos.py append_norm),
+    learner states and terminal observations; differentiable (vector_norm's gradient at exactly 0 is 0, not NaN)."""
+    return torch.cat([obs, torch.linalg.vector_norm(obs[..., 0:3], dim=-1, keepdim=True)], -1)
+
+
 def rel_from_abs(obs):
     """Absolute observation [n, 21] -> relative observation [n, 18] (what the expert reads)."""
     return torch.cat([obs[:, 0:3] - obs[:, 3:6], obs[:, 6:]], -1)
@@ -332,9 +339,11 @@ class DroneEnv:
         self.num_envs, self.device = num_envs, device
         self.cfg = dict(DEFAULT_TASK, **task)
         self.absolute = self.cfg['obs_frame'] == 'absolute'
-        if self.cfg['obs_frame'] not in ('relative', 'absolute'):
-            raise ValueError(f"obs_frame must be relative or absolute, not {self.cfg['obs_frame']!r}")
-        self.num_obs = 21 if self.absolute else 18
+        # 'relative_dist' (writer R75): the 18-d relative observation plus the target distance (19-d, append_dist)
+        self.with_dist = self.cfg['obs_frame'] == 'relative_dist'
+        if self.cfg['obs_frame'] not in ('relative', 'absolute', 'relative_dist'):
+            raise ValueError(f"obs_frame must be relative, absolute or relative_dist, not {self.cfg['obs_frame']!r}")
+        self.num_obs = 21 if self.absolute else 19 if self.with_dist else 18
         self.target_set = None
         if self.cfg['targets'] is not None:
             self.target_set = torch.tensor(self.cfg['targets'], dtype=torch.float32, device=device).view(-1, 3)
@@ -413,7 +422,8 @@ class DroneEnv:
     def obs(self):
         if self.absolute:
             return abs_obs_from_state(self.body_q, self.body_qd, self.target)
-        return obs_from_state(self.body_q, self.body_qd, self.target)
+        o = obs_from_state(self.body_q, self.body_qd, self.target)
+        return append_dist(o) if self.with_dist else o
 
     @property
     def obs_buf(self):

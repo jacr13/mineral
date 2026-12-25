@@ -41,7 +41,7 @@ def obs_digest(obs, next_obs=None):
 
 
 def get_demos(device, path="", n_trajs=None, subsample_factor=1, max_len=None, trim_start=None, noise_sigma=None,
-              noise_seed=None, noise_seed_base=None, noise_seed_seeds=None, run_seed=None):
+              noise_seed=None, noise_seed_base=None, noise_seed_seeds=None, run_seed=None, append_norm=None):
     """Load and optionally subsample demonstration data from a given path.
 
     Args:
@@ -60,6 +60,10 @@ def get_demos(device, path="", n_trajs=None, subsample_factor=1, max_len=None, t
             shipping files. None = the file as is.
         noise_seed (int or None): the corruption seed. Or noise_seed_base + noise_seed_seeds.index(run_seed): one draw per
             training seed (run_seed = the run's seed, passed by the agent).
+
+        append_norm (list [a, b] or None): append the Euclidean norm of channels a:b to every observation tensor of
+            obs and next_obs (writer R75: [0, 3] = the Warp Drone's target distance, as the env's obs_frame
+            'relative_dist' does for learner states); applied to the raw file values, before any normalisation.
 
     Returns:
         dict: keys include "obs", optional "next_obs", "act", "done", "rew",
@@ -139,6 +143,16 @@ def get_demos(device, path="", n_trajs=None, subsample_factor=1, max_len=None, t
 
     # next_obs (dict or tensor)
     demos["next_obs"] = process_obs_like(demos_raw["next_obs"])
+
+    if append_norm not in (None, "null", "none"):
+        a, b = (int(x) for x in append_norm)
+
+        def _app(t):
+            return torch.cat([t, torch.linalg.vector_norm(t[..., a:b], dim=-1, keepdim=True)], -1)
+
+        for key in ("obs", "next_obs"):
+            x = demos[key]
+            demos[key] = {k: _app(v) for k, v in x.items()} if isinstance(x, dict) else _app(x)
 
     # act, done, rew
     for key in ("act", "done", "rew"):

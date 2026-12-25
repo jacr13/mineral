@@ -103,6 +103,9 @@ class Agent:
 
         self.print_every = full_cfg.agent.get('print_every', -1)
         self.ckpt_every = full_cfg.agent.get('ckpt_every', -1)
+        # snapshot_steps (writer R75): keep one checkpoint at the first epoch end at or past each of these agent steps,
+        # snap_<steps // 1000>k.pth (never pruned, unlike the ckpt_every files; its agent_steps field is the exact step)
+        self.snapshot_steps = sorted(int(float(x)) for x in (full_cfg.agent.get('snapshot_steps', None) or []))
         self.eval_every = full_cfg.agent.get('eval_every', -1)
         self.best_stat = None
 
@@ -234,6 +237,10 @@ class Agent:
             self.metrics = old_metrics
 
     def _checkpoint_save(self, stat, stat_name='rewards', higher_better=True, sep=''):
+        for s in self.snapshot_steps:
+            snap = os.path.join(self.ckpt_dir, f'snap_{s // 1000}k.pth')
+            if self.agent_steps >= s and not os.path.exists(snap):  # existence check: a resumed run keeps its snapshots
+                self.save(snap)
         if self.ckpt_every > 0 and (self.epoch + 1) % self.ckpt_every == 0:
             ckpt_name = f'epochs{sep}{self.epoch + 1}_steps{sep}{int(self.agent_steps / 1000)}k_{stat_name}{sep}{stat:.2f}'
             self.save(os.path.join(self.ckpt_dir, ckpt_name + '.pth'))
