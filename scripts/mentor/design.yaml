@@ -212,3 +212,17 @@ m6snu40:
   seeds: reported
   tasks: [snu_humanoid]
   arms: [cheap-gf-lmlr-lra40]
+
+# ---- Requests of 25 Dec ----
+
+# S2 pilot: the iLQR corrective teacher (teacher.kind ilqr, ilqr_stage 1; defaults ilqr_r 1, ilqr_qf 1, ilqr_iters 1,
+# ilqr_jacobian fd, ilqr_alphas [1, 0.5, 0.25]), 12 rounds, 8 demos, tuning seeds. Ant K 8: primary gate predeclared from
+# calibration states only (gatecal: tau = 10 x median teacher cost on noisy replays), plus a gate-off sensitivity arm;
+# Humanoid K 16: gate off, as its controls. Controls: m6d3 cheap-k8-saverounds (Ant), cheap-k16-saverounds (Humanoid).
+m7ilqr:
+  seeds: tuning
+  tasks: [ant, humanoid]
+  arms: [cheap-k8-ilqr-gatecal, cheap-k8-ilqr-nogate, cheap-k16-ilqr]
+  skip:
+    ant: [cheap-k16-ilqr]
+    humanoid: [cheap-k8-ilqr-gatecal, cheap-k8-ilqr-nogate]

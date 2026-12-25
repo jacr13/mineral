@@ -272,6 +272,7 @@ class ILQRTeacher:
         self.offsets = [int(o) for o in cfg.get('phase_offsets', [0])]
         valid = torch.arange(self.T, device=device)[None] < lengths[:, None]
         self.ws = 1.0 / S[valid].std(0).clamp_min(1e-6)
+        self.w = self.ws  # the agent's demo_distance (curriculum selection, signals) reads the teacher's metric as .w
         self.Q = torch.diag(self.ws**2)
         ok = torch.arange(self.T, device=device)[None] <= (lengths[:, None] - 1 - self.K - max(0, max(self.offsets)))
         self.ok_flat = ok.reshape(-1)

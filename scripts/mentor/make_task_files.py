@@ -112,6 +112,12 @@ PARTS = {
     'lra20': {'teacher.lr_act': 20},
     'lra40': {'teacher.lr_act': 40},
     'lraall': {'teacher.lr_act': 0},
+    # S2 (25 Dec): the iLQR corrective teacher (ILQRTeacher: FD Jacobians along the student's own K-step rollout,
+    # demo-tracking cost on every step, trust region around the anchored student actions, line search; label = its first
+    # corrected action). Defaults kept and recorded: ilqr_r 1, ilqr_qf 1, ilqr_iters 1, ilqr_jacobian fd,
+    # ilqr_alphas [1, 0.5, 0.25]. Ant's fixed tau 30 is for rejoin costs: use gatecal (tau = 10 x median teacher cost on
+    # noisy calibration replays, set before training)
+    'ilqr': {'teacher.kind': 'ilqr', 'teacher.ilqr_stage': 1.0},
     # D3 (20 Dec): save the policy and the labels of every round (files only)
     'saverounds': {'save_rounds': True},
     # V5 (results review of 18 Dec): equal work per label, 20 plan iterations, no adaptive stop
