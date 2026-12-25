@@ -372,6 +372,10 @@ F_ARMS['f_fix_win1_mean'] = dict(F_ARMS['f_fix_win1'], loss_best_of_k_candidates
                                  loss_best_of_k_select='mean_reward')  # (3) exact mean of the K = 1 reward over the bank
 # writer R71, Joao 2026-12-25: the mean of the K = 8 mapped rewards of the eight sampled candidates (drawn as for the soft rule)
 F_ARMS['f_fix_win1_mean8'] = dict(F_ARMS['f_fix_win1'], loss_best_of_k_select='mean_reward')
+# writer R72, Joao 2026-12-25: full-bank soft selection on SNU without the first / last 50 steps of each demonstration (as R54's
+# a2 trims; both banks 8 x 950 states)
+F_ARMS['f_fix_win1_all_trim50start'] = dict(F_ARMS['f_fix_win1_all'], _trim_start=50)
+F_ARMS['f_fix_win1_all_trim50end'] = dict(F_ARMS['f_fix_win1_all'], _max_len=950)
 # writer R69 (5), Joao 2026-12-22: the whole-bank soft arm with the bounded map exp(-c) in place of
 # -log(1 - exp(-c) + delta). The f_fix arms already have critic_reward_minus_cost False (reward = phi(c)); the backbone's
 # reward shaper and scale are unchanged. (R69 (3)'s hard cell is p11nearest f_fix_r49_a2: on Ant's 8,000-state bank its
