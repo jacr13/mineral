@@ -916,12 +916,19 @@ def demos_task_file(batch, task, arm):
 # Both rewards use the GAIfO baseline's policy and critic networks of the task (tasks/gaifo/dflex_<task>.yaml) and an
 # environment without gradients (no_grad); everything else is the agent's default.
 SCALE_T_HOURS = {'hopper': 1.04, 'ant': 1.21, 'humanoid': 4.03, 'snu_humanoid': 3.82}  # timematched.md, RTX 3090
+# writer R79: the RTX 3090 training hours of the single-state default (f_fix_win1__anneal, N 64), T1 of
+# timematched_default.md (scripts/focus/timematched_default.py)
+SCALE_T1_HOURS = {'ant': 1.19, 'humanoid': 4.08, 'snu_humanoid': 3.65}
 SCALE_BUDGET = {'p9scaleprobe': ('seconds', 600), 'p9scaletune': ('T', 1.0),
                 # main batch (Joao 2026-12-12: step budget, any GPU): the steps an RTX 3090 reaches in T x this factor
                 # (Ant and Humanoid T; SNU Humanoid 4 T, still rising at T in the tuning), read on the 3090 time axis
                 'p9scale': ('steps', {'ant': 1.0, 'humanoid': 1.0, 'snu_humanoid': 4.0}),
                 # writer R46 (2): the R45 (1) PPO arms at N 4096 under sigma 2 / no termination, T on a 3090 in steps
-                'p9scalemap': ('steps', {'ant': 1.0, 'humanoid': 1.0})}
+                'p9scalemap': ('steps', {'ant': 1.0, 'humanoid': 1.0}),
+                # writer R79: the per-state reward arm sc_w1_mpo_n4096; RTX 3090 calibration (10 min, alone), then the
+                # main batch: the 3090 steps of 1.05 x T1 (the default's reference training time, SCALE_T1_HOURS)
+                'p32ppow1probe': ('seconds', 600),
+                'p32ppow1': ('steps_T1', {'ant': 1.05, 'humanoid': 1.05, 'snu_humanoid': 1.05})}
 # RTX 3090 training step rate (steps / s of training, evaluation excluded) per (task, reward, ppo, N): mean over the
 # tuning runs (N 4096, p9scaletune, budget T) and the probe (N 1024, p9scaleprobe, 10 min), RTX 3090 alone
 SCALE_RATE_3090 = {
@@ -949,12 +956,12 @@ SCALE_PPO = {
 
 
 def scale_task_file(batch, task, arm):
-    m = re.fullmatch(r'sc_(gp|ot)_(mpo|amp)_n(\d+)', arm)
+    m = re.fullmatch(r'sc_(gp|ot|w1)_(mpo|amp)_n(\d+)', arm)
     if not m:
-        raise ValueError(f'{arm}: expected sc_<gp|ot>_<mpo|amp>_n<N>')
+        raise ValueError(f'{arm}: expected sc_<gp|ot|w1>_<mpo|amp>_n<N>')
     rew, ppo_name, n = m.group(1), m.group(2), int(m.group(3))
     net = yaml.safe_load(open(os.path.join('tasks', 'gaifo', f'dflex_{task}.yaml')))['agent']['network']
-    if rew == 'ot':  # FOCUSPPO's config has FOCUS's policy head (ELU, fixed sigma): take PPO's, as the gp arm has
+    if rew in ('ot', 'w1'):  # FOCUSPPO's config has FOCUS's policy head (ELU, fixed sigma): take PPO's, as the gp arm has
         net['actor_critic_kwargs'].update(
             separate_value_mlp=True, fixed_sigma=False,
             actor_dist_kwargs=dict(dist_type='dreamerv3_normal', minstd=0.1, maxstd=1.0))
@@ -970,6 +977,8 @@ def scale_task_file(batch, task, arm):
         ag = body['agent']
         ag.update(RESUME)
         body['task']['env']['no_grad'] = True
+        if rew == 'w1':  # writer R79: the per-state default reward (f_fix_win1: loss_sub_window 1), detached, K = 8
+            ag['focus']['loss_sub_window'] = 1
     ag['network'] = net
     ppo = {k: v for k, v in SCALE_PPO[ppo_name].items() if not k.startswith('_')}
     ppo['minibatch_size'] = n * ppo['horizon_len'] // SCALE_PPO[ppo_name]['_mb_per_epoch']
@@ -981,6 +990,10 @@ def scale_task_file(batch, task, arm):
     ag['eval_every_steps'] = ev = int(SCALE_EVAL_EVERY.get(batch, {}).get(task, 0))
     if kind == 'steps':  # a step budget (runs on any GPU): the RTX 3090 steps of x[task] T, up to the evaluation grid
         steps = SCALE_RATE_3090[(task, rew, ppo_name, n)] * SCALE_T_HOURS[task] * 3600 * x[task]
+        ppo['max_agent_steps'] = int(-(-steps // ev) * ev)
+    elif kind == 'steps_T1':  # writer R79: the RTX 3090 steps of x[task] T1; ~50 evaluations up to the budget
+        steps = SCALE_RATE_3090[(task, rew, ppo_name, n)] * SCALE_T1_HOURS[task] * 3600 * x[task]
+        ag['eval_every_steps'] = ev = max(1_000_000, int(round(steps / 50 / 1_000_000)) * 1_000_000)
         ppo['max_agent_steps'] = int(-(-steps // ev) * ev)
     else:
         ag['+protocol_max_train_seconds'] = int(x if kind == 'seconds' else x * SCALE_T_HOURS[task] * 3600)

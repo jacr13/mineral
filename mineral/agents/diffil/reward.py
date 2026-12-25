@@ -122,9 +122,16 @@ class DetachedOTRewardMixin:
         if not torch.is_tensor(demo_z):
             raise TypeError("FOCUS policy encoder must return a tensor")
 
+        # loss_sub_window (writer R79, the per-state default W = 1 for PPO): parsed and applied exactly as FOCUS does
+        # (focus.py: the window [B, T, d] is scored as B * T / W sub-windows of W steps by a loss built for W steps)
+        _w = self.focus_config.get("loss_sub_window", None)
+        T = self._ot_reward_horizon
+        self.ot_sub_window = None if _w in (None, "null", "none") or int(_w) == T else int(_w)
+        if self.ot_sub_window is not None and (T % self.ot_sub_window or self.focus_input_type != "state"):
+            raise ValueError(f"loss_sub_window {self.ot_sub_window}: must divide the horizon {T}, state input only")
         self.loss_fn = build_focus_loss(
             self.focus_config,
-            horizon_len=self._ot_reward_horizon,
+            horizon_len=self.ot_sub_window or self._ot_reward_horizon,
             feature_dim=demo_z.shape[-1],
             device=self.device,
         ).to(self.device)
@@ -166,7 +173,14 @@ class DetachedOTRewardMixin:
         sim_z = self._encode_ot_obs(sim_obs)
         expert_z = self._encode_ot_obs(expert_obs).detach()
 
-        loss, info = self.loss_fn(sim_z, expert_z, sim_is_window=True)
+        if getattr(self, "ot_sub_window", None) is not None:
+            B, T, d = sim_z.shape
+            W = self.ot_sub_window
+            loss, info = self.loss_fn(sim_z.reshape(B * (T // W), W, d), expert_z, sim_is_window=True)
+            info["per_step_costs"] = info["per_step_costs"].reshape(B, T)
+            info.pop("transport_plans", None)
+        else:
+            loss, info = self.loss_fn(sim_z, expert_z, sim_is_window=True)
         if "per_step_costs" not in info:
             raise ValueError("BestOfK info missing per_step_costs for detached FOCUS reward")
         costs = info["per_step_costs"].detach()

@@ -33,6 +33,7 @@ focus:
   loss_use_detached_prev_obs: true
   loss_best_of_k_k: 8
   loss_best_of_k_tau: 0.5
+  loss_sub_window: null # W steps per reward window (writer R79: 1 = the per-state default); null = the whole horizon
 
   critic_reward_shapping: true
   critic_reward_mapping: log_exp
