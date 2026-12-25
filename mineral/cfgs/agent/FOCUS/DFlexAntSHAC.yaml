@@ -8,6 +8,7 @@ algo: FOCUS
 # eval_every_steps agent steps (0 = off), no dump of evaluation rollouts.
 eval_deterministic: false
 eval_every_steps: 0
+snapshot_steps: null # kept checkpoints ckpt/snap_<k>k.pth at these agent steps (writer R75; Agent._checkpoint_save); null = none
 save_eval_rollouts: true
 
 focus:
@@ -21,6 +22,7 @@ focus:
     noise_seed: null # corruption seed, or noise_seed_base + index of the run seed in noise_seed_seeds
     noise_seed_base: null
     noise_seed_seeds: null
+    append_norm: null # [a, b]: append the norm of channels a:b to the demo observations (writer R75, drone distance); null = none
 
   input_type: state # state | state_state
   loss_ot_cost_type: l2 # l2 | huber | cosine
