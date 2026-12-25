@@ -230,7 +230,7 @@ class FOCUS(SHAC):
                 self.loss_fn.fixed_group = self.horizon_len // self.loss_sub_window
                 self.loss_fn.fixed_seed = int(self.full_cfg.get("seed", 0) or 0) + 104729
             if getattr(self.loss_fn, "select", "soft") == "mean_reward":  # writer R58 (3)
-                assert self.loss_fn.candidates == "all" and self.loss_sub_window == 1 and self.loss_pair_order is None
+                assert self.loss_fn.candidates in ("all", "sample") and self.loss_sub_window == 1 and self.loss_pair_order is None
                 assert not self.critic_reward_normalize, "mean_reward: the reward map must be elementwise"
         elif self.imitation_loss_type == "nearest_cosine":  # writer R49 (a2)
             from .chamfer_loss import NearestCosinePooled
@@ -1091,6 +1091,21 @@ class FOCUS(SHAC):
                 self.loss_fn.running_mean = None  # the running mean starts again with the training rollouts
                 self.loss_fn.scale = float(t_info["per_step_costs"].median() / norm.median().clamp_min(1e-12))
             print(f"[R49 a1] calibration on the first rollout: scale = {self.loss_fn.scale:.6g}", flush=True)
+        if getattr(self.loss_fn, "select", "soft") == "mean_reward" and self.loss_fn.candidates == "sample":
+            # writer R71: the mean of the K mapped rewards of the K sampled candidates (drawn as for the soft rule): each
+            # candidate's cost goes through the elementwise map of _build_pseudo_rewards, then the K rewards are averaged;
+            # gradients through all K terms
+            B, T, d = obs_z.shape
+            _, binfo = self.loss_fn(obs_z.reshape(B * T, 1, d), exp_z, sim_is_window=True)
+            C = binfo["per_candidate_costs"][:, :, 0]  # [B*T, K]
+            R = self._build_pseudo_rewards(C)
+            per_step_rewards = R.mean(dim=1).reshape(B, T)
+            per_step_costs = C.mean(dim=1).reshape(B, T)
+            with torch.no_grad():
+                info = {"_loss": per_step_costs.mean(), "Lk_min": C.min(dim=1).values.mean(), "Lk_mean": C.mean(),
+                        "pool_size": torch.tensor(float(C.shape[1])), "early_mass": binfo["early_mass"]}
+            self.timer.end("train/compute_actor_loss/loss_fn")
+            return per_step_rewards, per_step_costs, info, exp_z
         if getattr(self.loss_fn, "select", "soft") == "mean_reward":
             # writer R58 (3): the exact expectation of the K = 1 reward: every bank state's cost mapped to a reward
             # (the elementwise map of _build_pseudo_rewards), averaged over the bank; gradients through all terms

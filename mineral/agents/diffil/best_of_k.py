@@ -781,7 +781,9 @@ class BestOfK(nn.Module):
         # writer R58 (2): candidates "fixed" = each parallel environment (fixed_group consecutive query rows) draws its K
         # expert states once (the sampling rule of "sample", from its own stream seeded with fixed_seed) and keeps them for
         # the whole run. R58 (3): select "mean_reward" (with candidates "all") = the caller maps every candidate's cost to
-        # a reward and averages; BestOfK.all_costs returns the [B, P] costs.
+        # a reward and averages; BestOfK.all_costs returns the [B, P] costs. Writer R71: select "mean_reward" with candidates
+        # "sample" = the same on the K sampled candidates (drawn exactly as for "soft"): forward returns their per-step costs
+        # [B, K, T] (with gradients) in info["per_candidate_costs"]; the caller maps each and averages.
         self.fixed_group, self.fixed_seed, self._fixed = None, 0, None
         self.select, self.candidates, self.early_frames = select, candidates, int(early_frames)
         self.pair_reverse_prob = float(pair_reverse_prob)
@@ -1023,6 +1025,17 @@ class BestOfK(nn.Module):
             Lk, crit_info = crit_out
         else:
             Lk, crit_info = crit_out, {}
+
+        if self.select == "mean_reward":  # writer R71: the K sampled candidates' costs, for the caller to map and average
+            pc = crit_info.get("per_step_costs")
+            assert pc is not None, "mean_reward with sampled candidates needs the criterion's per-step costs"
+            info = {"per_candidate_costs": pc, "Lk": Lk.detach(), "Lk_min": Lk.detach().min(dim=1).values.mean(),
+                    "Lk_mean": Lk.detach().mean(dim=1).mean(), "starts": starts.detach(),
+                    "k_eff": torch.full((), float(self.K), device=device),
+                    "early_mass": (starts < self.early_frames).float().mean()}
+            if expert.dim() == 3 and expert.shape[0] != B:
+                info["expert_ids"] = expert_ids.detach() if expert_ids is not None else None
+            return Lk.mean(), info
 
         if self.select == "hard":  # R55 (1): the exact minimum over the K candidates
             k_star = Lk.argmin(dim=1)  # [B]
