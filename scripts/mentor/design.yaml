@@ -226,3 +226,23 @@ m7ilqr:
   skip:
     ant: [cheap-k16-ilqr]
     humanoid: [cheap-k8-ilqr-gatecal, cheap-k8-ilqr-nogate]
+
+# X2 stage 1 (25 Dec): input and Stage 1 check on the noisy demonstrations (Stage I + the first fit, rounds 0; clean
+# evaluation), seed 10, before the sweep. Each (task, sigma) is launched with its noisy file attached at experts/demos.
+m7noiset:
+  seeds: tuning
+  n_seeds: 1
+  tasks: [hopper, ant, humanoid, snu_humanoid]
+  arms: [cheap-nz01-clone, cheap-nz03-clone, cheap-nz06-clone, cheap-nz1-clone]
+
+# X1 stage 1 (25 Dec): small-N validity on tuning seeds (first N demonstrations, as the shared baselines), the selected
+# schedules: 12 rounds Hopper / Ant, 24 rounds Humanoid (r24) and SNU (cheap); N = 8 controls are m3main / m4hum24.
+m7fewt:
+  seeds: tuning
+  tasks: [hopper, ant, humanoid, snu_humanoid]
+  arms: [cheap-d1, cheap-d2, cheap-d4, cheap-r24-d1, cheap-r24-d2, cheap-r24-d4]
+  skip:
+    hopper: [cheap-r24-d1, cheap-r24-d2, cheap-r24-d4]
+    ant: [cheap-r24-d1, cheap-r24-d2, cheap-r24-d4]
+    snu_humanoid: [cheap-r24-d1, cheap-r24-d2, cheap-r24-d4]
+    humanoid: [cheap-d1, cheap-d2, cheap-d4]

@@ -112,6 +112,10 @@ PARTS = {
     'lra20': {'teacher.lr_act': 20},
     'lra40': {'teacher.lr_act': 40},
     'lraall': {'teacher.lr_act': 0},
+    # X2 (25 Dec): noisy demonstrations, the shared files (../shared/attach/noisy_demos/<task>_<sigma>/, SNU 0.1
+    # reproduced in mentor/inputs/noisy_demos/), attached at experts/demos by the launch (--attach_input)
+    **{f'nz{tag}': (lambda sig: (lambda task: {'demos.path': 'experts/demos/' + TASKS[task][0].replace(
+        '.pt', f'_noise{sig}.pt')}))(sig) for tag, sig in (('01', '0.1'), ('03', '0.3'), ('06', '0.6'), ('1', '1'))},
     # S2 (25 Dec): the iLQR corrective teacher (ILQRTeacher: FD Jacobians along the student's own K-step rollout,
     # demo-tracking cost on every step, trust region around the anchored student actions, line search; label = its first
     # corrected action). Defaults kept and recorded: ilqr_r 1, ilqr_qf 1, ilqr_iters 1, ilqr_jacobian fd,
