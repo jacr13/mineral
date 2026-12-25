@@ -10,7 +10,7 @@ the action of the evaluation protocol (deterministic, clamped to [-1, 1]), one 3
 Per episode: success (within 0.10 m on all of the final 60 steps, not diverged), ever within 0.10 m, first reach (misses
 300), the outcome class (never reached / first reach after step 241, too late for the 60-step hold / reached by step 241
 but hold failed / success), minimum, initial and final distance, divergence, speed (all steps, final 60), action
-saturation (fraction of action components with |a| > 0.99), raw return and return / expert (R74's expert mean, the 128
+saturation (fraction of action components with |a| > 0.95) and mean |a|, raw return and return / expert (R74's expert mean, the 128
 demonstrations' mean return).
 Writes <out>/<arm>_s<seed>_<ckpt>.npz (per-episode metrics, distances [128, 300], observations, actions),
 <out>/r75_eval.json (summaries, hashes, the stationary reference) and prints a table.
@@ -79,10 +79,12 @@ def metrics(X, A, Dst, rew, div, expert):
     spd = X[:, 1:, 12:15].norm(dim=-1)
     # outcome classes: 0 never reached, 1 first reach after step 241, 2 reached by 241 but no 60-step final hold, 3 success
     cls = torch.where(~reached, 0, torch.where(first > LAST_START, 1, torch.where(succ, 3, 2)))
-    sat = torch.nanmean((A.abs() > 0.99).float().masked_fill(torch.isnan(A), float('nan')).flatten(1), 1)
+    # the deterministic action stays below ~0.98 in magnitude (squashed mean), so saturation is counted at |a| > 0.95
+    sat = torch.nanmean((A.abs() > 0.95).float().masked_fill(torch.isnan(A), float('nan')).flatten(1), 1)
+    amag = torch.nanmean(A.abs().flatten(1), 1)
     return dict(success=succ.float(), reached=reached.float(), t_first=first.float(), outcome=cls.float(), d_init=d0,
                 d_final=last, d_min=dmin, diverged=div.float(), speed=torch.nanmean(spd, 1),
-                speed_last60=torch.nanmean(spd[:, -HOLD:], 1), act_sat=sat, ret=rew, ret_over_expert=rew / expert)
+                speed_last60=torch.nanmean(spd[:, -HOLD:], 1), act_sat=sat, act_abs=amag, ret=rew, ret_over_expert=rew / expert)
 
 
 def stationary(d0, expert):
@@ -90,7 +92,7 @@ def stationary(d0, expert):
     s = (d0 < R_SUCC).float()
     return dict(success=s, reached=s, t_first=torch.where(d0 < R_SUCC, 1.0, float(T)), outcome=3 * s, d_init=d0,
                 d_final=d0, d_min=d0, diverged=torch.zeros_like(d0), speed=torch.zeros_like(d0),
-                speed_last60=torch.zeros_like(d0), act_sat=torch.zeros_like(d0), ret=T * r, ret_over_expert=T * r / expert)
+                speed_last60=torch.zeros_like(d0), act_sat=torch.zeros_like(d0), act_abs=torch.zeros_like(d0), ret=T * r, ret_over_expert=T * r / expert)
 
 
 def summary(m):
@@ -154,7 +156,7 @@ def main():
         print(f'seed {seed}: identical physical starts and goals across arms / checkpoints: {len(hs) == 1}')
     json.dump(rec, open(jpath, 'w'), indent=1)
     cols = ['success', 'reached', 'n_never', 'n_late', 'n_nohold', 'n_success', 't_first', 't_first_median', 'd_final',
-            'd_final_median', 'diverged', 'speed_last60', 'speed_last60_median', 'act_sat', 'ret', 'ret_over_expert']
+            'd_final_median', 'diverged', 'speed_last60', 'speed_last60_median', 'act_sat', 'act_abs', 'ret', 'ret_over_expert']
     print(f'expert return (demos) {expert:.1f}')
     print('| run | ' + ' | '.join(cols) + ' |')
     print('|:-|' + '-:|' * len(cols))
