@@ -4,3 +4,4 @@
 reported: [100, 200, 300, 400, 500, 600, 700, 800, 900, 1000]
 tuning: [10, 20, 30]
 tuning6: [10, 20, 30, 40, 50, 60]
+reported_hi: [600, 700, 800, 900, 1000]  # second half of the reported list (writer R80: completes ten seeds for arms run on 100-500)
