@@ -647,6 +647,8 @@ def arm_task_file(batch, task, arm):
         return noterm_task_file(batch, task, arm)
     if arm.endswith('__ck10'):
         return ck10_task_file(batch, task, arm)
+    if re.search(r'__alr[0-9.e-]+$', arm):
+        return alr_task_file(batch, task, arm)
     if arm.endswith('__dist'):
         return dist_task_file(batch, task, arm)
     if arm.endswith('__anneal'):
@@ -762,6 +764,16 @@ def anneal_task_file(batch, task, arm):
         raise ValueError(f'{arm}: not a SHAC-family arm with max_epochs')
     per_epoch = 64 * int(shac.get('horizon_len', 32))
     shac['max_epochs'] = -(-int(shac['max_agent_steps']) // per_epoch)
+    body['logdir'] = f'workdir/focus-{batch}-{task}-{arm}/$(date +%Y%m%d-%H%M%S.%2N)'
+    return body
+
+
+def alr_task_file(batch, task, arm):
+    """<arm>__alr<lr> (writer R78, Warp Drone): the arm with only the actor's initial learning rate changed
+    (agent.shac.actor_optim_kwargs.lr; betas, the linear schedule to min_lr, critic / discriminator rates unchanged)."""
+    m = re.search(r'__alr([0-9.e-]+)$', arm)
+    body = arm_task_file(batch, task, arm[: m.start()])
+    body['agent']['shac'].setdefault('actor_optim_kwargs', {})['lr'] = float(m.group(1))
     body['logdir'] = f'workdir/focus-{batch}-{task}-{arm}/$(date +%Y%m%d-%H%M%S.%2N)'
     return body
 
