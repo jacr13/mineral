@@ -79,7 +79,10 @@ def stationary(d0, expert):
 
 
 def summary(m):
-    return {k: float(v.float().mean()) for k, v in m.items()} | {'t_first_median': float(m['t_first'].median())}
+    # means are dominated by the rare diverged episode (~100 m), so medians of distance / speed are reported too
+    return {k: float(v.float().mean()) for k, v in m.items()} | {
+        't_first_median': float(m['t_first'].median()), 'd_final_median': float(m['d_final'].median()),
+        'speed_last60_median': float(m['speed_last60'].median())}
 
 
 def main():
@@ -116,7 +119,7 @@ def main():
             rows.append((f'held at start (s{seed})', summary(st)))
         rows.append((key, s))
     json.dump(rec, open(os.path.join(a.out, 'r74_eval.json'), 'w'), indent=1)
-    cols = ['success', 'reached', 't_first', 't_first_median', 'd_init', 'd_final', 'diverged', 'speed', 'speed_last60', 'ret', 'ret_over_expert']
+    cols = ['success', 'reached', 't_first', 't_first_median', 'd_init', 'd_final', 'd_final_median', 'diverged', 'speed', 'speed_last60', 'speed_last60_median', 'ret', 'ret_over_expert']
     print(f'expert return (demos) {expert:.1f}')
     print('| run | ' + ' | '.join(cols) + ' |')
     print('|:-|' + '-:|' * len(cols))
