@@ -345,6 +345,7 @@ class DroneEnv:
         self.observation_space = gym.spaces.Box(-float('inf'), float('inf'), (self.num_obs,))
         self.action_space = gym.spaces.Box(-1.0, 1.0, (self.num_actions,))
         self.episode_length = int(self.cfg['episode_length'])
+        self.max_episode_length = self.episode_length  # name the SHAC / FOCUS agents read (R74)
         self.sim = DroneSim(num_envs, device, requires_grad=not no_grad)
         self.no_grad = no_grad
         self.gen = torch.Generator(device=device).manual_seed(seed)
@@ -403,6 +404,11 @@ class DroneEnv:
 
     def clear_grad(self):
         self.body_q, self.body_qd = self.body_q.detach(), self.body_qd.detach()
+
+    def initialize_trajectory(self):
+        """Start of a SHAC / FOCUS horizon: cut the graph at the current states, return the observation (R74)."""
+        self.clear_grad()
+        return {'obs': self.obs()}
 
     def obs(self):
         if self.absolute:
