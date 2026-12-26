@@ -914,3 +914,13 @@ p34humtrim:
   n_seeds: 5
   tasks: [humanoid]
   arms: [f_fix_win1_all__anneal, f_fix_win1_all_trim50start__anneal, f_fix_win1_all_trim50end__anneal]
+
+# writer R82 (Joao 2026-12-26): two gradient-stability options against the R77 controls (p30dronerep) on the same seeds:
+# __skip1e4 = no optimiser step when the actor's pre-clip norm > 1e4 or non-finite; __gclip50 = the gradient through each
+# simulator step into the previous state clamped per environment to norm <= 50 (~1.5 x the largest per-update p99 seen in
+# 1 M healthy steps on pilot seed 10, p35smoke)
+p35dronestab:
+  seeds: reported
+  n_seeds: 5
+  tasks: [drone10m]
+  arms: [f_fix_win1__anneal__skip1e4, f_fix_win1__anneal__gclip50, f_fix_ot__anneal__skip1e4, f_fix_ot__anneal__gclip50, f_fix_win1__anneal__dist__skip1e4, f_fix_win1__anneal__dist__gclip50, f_fix_ot__anneal__dist__skip1e4, f_fix_ot__anneal__dist__gclip50, f_fix_adv_sn__anneal__skip1e4, f_fix_adv_sn__anneal__gclip50, f_fix_adv_sn__anneal__dist__skip1e4, f_fix_adv_sn__anneal__dist__gclip50]
