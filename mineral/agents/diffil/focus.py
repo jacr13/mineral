@@ -170,6 +170,23 @@ class FOCUS(SHAC):
             self.imitation_loss_type = "cosine" if self.loss_ot_cost_type == "cosine" else "l2"
         # writer R49 (C): the transport reward on sub-windows of W states inside the unchanged rollout (the T steps are
         # cut into T / W consecutive sub-windows, each matched to K expert segments of length W); None = W = T
+        # Gradient stability options (writer R82, Joao 2026-12-26), both off by default:
+        # - shac.actor_skip_norm: a true skip; when the actor's gradient norm before clipping is non-finite or above this,
+        #   the optimiser step is not taken at all (weights and Adam moments unchanged; the > 1e6 rule below only zeroes the
+        #   gradient, and AdamW still moves the weights by its momentum and weight decay)
+        # - focus.grad_state_clip c: the full horizon is kept, and at every simulator step the gradient that flows back
+        #   through that step's dynamics into the previous state (the env's state_grad_hook, on the drone's body_q and
+        #   body_qd as they enter sim.step) is rescaled per environment to norm <= c (non-finite entries zeroed);
+        #   inf = measure only. Logged: median / p99 of those norms and the clipped share.
+        _sk = self.shac_config.get("actor_skip_norm", None)
+        self.actor_skip_norm = None if _sk in (None, "null", "none") else float(_sk)
+        _gc = self.focus_config.get("grad_state_clip", None)
+        self.grad_state_clip = None if _gc in (None, "null", "none") else float(_gc)
+        self._sg_norms, self._sg_clipped = [], []
+        if self.grad_state_clip is not None:
+            if not hasattr(self.env, "sim") or not hasattr(type(self.env), "step"):
+                raise ValueError("grad_state_clip: the env must expose state_grad_hook (Warp drone)")
+            self.env.state_grad_hook = self._clamp_state_grad
         _w = self.focus_config.get("loss_sub_window", None)
         self.loss_sub_window = None if _w in (None, "null", "none") or int(_w) == self.horizon_len else int(_w)
         if self.loss_sub_window is not None and self.horizon_len % self.loss_sub_window:
@@ -366,6 +383,18 @@ class FOCUS(SHAC):
               f"gp {self.adv_gp_type} x {self.adv_gp_weight:g}, {self.adv_disc_updates} updates / epoch, "
               f"spectral norm {self.adv_disc_sn}, LayerNorm {self.adv_disc_ln}, replay {self.adv_replay_size}, D lr {self.adv_disc_lr_schedule}")
 
+    def _clamp_state_grad(self, g):
+        """Backward hook (writer R82): rescale the gradient into one simulator-state tensor [n, d] to per-env norm <= c."""
+        n = g.norm(dim=-1, keepdim=True)
+        self._sg_norms.append(n.detach().flatten())
+        c = self.grad_state_clip
+        bad = ~torch.isfinite(n)
+        self._sg_clipped.append(((n > c) | bad).float().mean().detach())
+        if c == float("inf") and not bool(bad.any()):
+            return None
+        scale = torch.clamp(c / n.clamp_min(1e-12), max=1.0)
+        return torch.where(bad | ~torch.isfinite(g), torch.zeros_like(g), g * scale)
+
     def update_actor(self):
         results = collections.defaultdict(list)
 
@@ -452,7 +481,27 @@ class FOCUS(SHAC):
             results["grad_norm_after_clip/actor"].append(grad_norm_after_clip)
             return actor_loss
 
-        self.actor_optim.step(actor_closure)
+        if self.grad_state_clip is not None:
+            self._sg_norms, self._sg_clipped = [], []
+        if self.actor_skip_norm is None:
+            self.actor_optim.step(actor_closure)
+        else:  # writer R82: a true skip (see __init__)
+            with torch.enable_grad():
+                actor_closure()
+            g = results["grad_norm_before_clip/actor"][-1]
+            skip = (not bool(torch.isfinite(g))) or float(g) > self.actor_skip_norm
+            results["actor_update_skipped"].append(torch.tensor(float(skip)))
+            if skip:
+                self.actor_optim.zero_grad()
+            else:
+                self.actor_optim.step()
+        if self.grad_state_clip is not None and self._sg_norms:
+            n = torch.cat(self._sg_norms)
+            n = n[torch.isfinite(n)]
+            if n.numel():
+                results["diag_state_grad_median"].append(n.median().cpu())
+                results["diag_state_grad_p99"].append(torch.quantile(n.float(), 0.99).cpu())
+            results["diag_state_grad_clipped"].append(torch.stack(self._sg_clipped).mean().cpu())
 
         if self.backbone_entropy == "sapo":
             # temperature update, as SHAC.update_actor

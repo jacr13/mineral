@@ -1,0 +1,51 @@
+# R82 smoke (pre-launch check, not a result); hand-derived from make_task_files p35smoke.
+task:
+  name: Drone
+  env: {env_name: drone, no_grad: false, obs_frame: relative}
+agent:
+  name: FOCUS/DFlexAntSAPO
+  ckpt_every: -1
+  +resume_ckpt: true
+  protocol_eval: true
+  eval_every_steps: 500000
+  save_eval_rollouts: false
+  shac: {max_epochs: 496, max_agent_steps: 1015808}
+  focus:
+    demos: {path: experts/demos/Warp_Drone_demos128_return251_len300.pt, n_trajs: 8}
+    imitation_loss_type: ot
+    input_type: state
+    loss_mlp_features_dim: null
+    loss_ot_cost_type: cosine
+    loss_cost_units: expected
+    loss_best_of_k_k: 8
+    loss_best_of_k_relative: true
+    loss_best_of_k_tau: 0.1
+    loss_ot_eps: 0.1
+    loss_ot_iters: 60
+    loss_ot_detach_plan: true
+    loss_ot_marginal_rho: null
+    loss_ot_marginal_side: both
+    critic_reward_mapping: log_exp
+    critic_reward_minus_cost: false
+    critic_reward_shapping: true
+    critic_disabled: false
+    critic_reward_normalize: false
+    loss_use_huber_speedup: false
+    loss_use_detached_prev_obs: false
+    actor_grad_estimator: pathwise
+    backbone_entropy: none
+    actor_bootstrap: next_state
+    +grad_state_clip: .inf
+  network:
+    actor_kwargs:
+      mlp_kwargs:
+        units: [128, 64, 32]
+    critic_kwargs:
+      mlp_kwargs:
+        units: [64, 64]
+  snapshot_steps: []
+logdir: workdir/focus-p35smoke-drone10m-f_fix_ot__anneal__gclipinf/$(date +%Y%m%d-%H%M%S.%2N)
+wandb: {mode: offline}
+run: train_eval
+seed: 10
+spawner: {runtime: 2h}

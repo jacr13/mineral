@@ -647,6 +647,8 @@ def arm_task_file(batch, task, arm):
         return noterm_task_file(batch, task, arm)
     if arm.endswith('__ck10'):
         return ck10_task_file(batch, task, arm)
+    if re.search(r'__skip[0-9.e+-]+$', arm) or re.search(r'__gclip([0-9.e+-]+|inf)$', arm):
+        return stability_task_file(batch, task, arm)
     if re.search(r'__alr[0-9.e-]+$', arm):
         return alr_task_file(batch, task, arm)
     if arm.endswith('__dist'):
@@ -764,6 +766,22 @@ def anneal_task_file(batch, task, arm):
         raise ValueError(f'{arm}: not a SHAC-family arm with max_epochs')
     per_epoch = 64 * int(shac.get('horizon_len', 32))
     shac['max_epochs'] = -(-int(shac['max_agent_steps']) // per_epoch)
+    body['logdir'] = f'workdir/focus-{batch}-{task}-{arm}/$(date +%Y%m%d-%H%M%S.%2N)'
+    return body
+
+
+def stability_task_file(batch, task, arm):
+    """Writer R82 (Joao 2026-12-26), Warp Drone: <arm>__skip<x>: no optimiser step when the actor's gradient norm before
+    clipping is non-finite or > x (focus.py actor_skip_norm); <arm>__gclip<c>: the gradient flowing back through each
+    simulator step into the previous state rescaled per environment to norm <= c (grad_state_clip; inf = measure only)."""
+    m = re.search(r'__skip([0-9.e+-]+)$', arm) or re.search(r'__gclip([0-9.e+-]+|inf)$', arm)
+    body = arm_task_file(batch, task, arm[: m.start()])
+    if task not in DRONE_TASKS:
+        raise ValueError(f'{arm}: the stability options are set up for the Warp Drone only')
+    if '__skip' in arm[m.start():]:
+        body['agent']['shac']['+actor_skip_norm'] = float(m.group(1))
+    else:
+        body['agent']['focus']['+grad_state_clip'] = float(m.group(1))
     body['logdir'] = f'workdir/focus-{batch}-{task}-{arm}/$(date +%Y%m%d-%H%M%S.%2N)'
     return body
 

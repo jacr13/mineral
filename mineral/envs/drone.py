@@ -441,7 +441,13 @@ class DroneEnv:
     def step(self, actions):
         with torch.set_grad_enabled(not self.no_grad and torch.is_grad_enabled()):
             self.actions = torch.clip(actions, -1, 1)
-            self.body_q, self.body_qd = self.sim.step(self.body_q, self.body_qd, self.actions)
+            q_in, qd_in = self.body_q, self.body_qd
+            hook = getattr(self, 'state_grad_hook', None)
+            if hook is not None and q_in.requires_grad:  # writer R82: a hook on the gradient that flows back through
+                q_in, qd_in = q_in * 1.0, qd_in * 1.0     # this step's dynamics only (new nodes; values unchanged)
+                q_in.register_hook(hook)
+                qd_in.register_hook(hook)
+            self.body_q, self.body_qd = self.sim.step(q_in, qd_in, self.actions)
             self.progress_buf += 1
             obs = self.obs()  # relative to the target of the step just taken
             rew, d = self.reward(rel_from_abs(obs) if self.absolute else obs)
