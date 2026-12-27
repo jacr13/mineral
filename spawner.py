@@ -40,7 +40,9 @@ CALIBERS = [
     },
     {
         "time": "0-12:00:00",
-        "partition": {"cpu": "shared-cpu", "gpu": "shared-gpu"},
+        # Joao 2026-12-27 (as FOCUS, 15 Dec): the group's private GPU partitions too (faster allocation); packed runs
+        # keep the pilots' partition
+        "partition": {"cpu": "shared-cpu", "gpu": "shared-gpu,private-cui-gpu,private-kalousis-gpu"},
     },
     {
         "time": "4-00:00:00",
