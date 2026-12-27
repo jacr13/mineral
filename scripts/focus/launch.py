@@ -124,6 +124,7 @@ def main():
                     'others stay ordinary jobs')
     ap.add_argument('--pack_spec', default=None,
                     help='SHARE,HOURS,GB: mark every run of this launch packable with this spec (overrides PACK; e.g. the pc pilot)')
+    ap.add_argument('--image', default=IMAGE, help='cluster Apptainer image (e.g. $HOME/docker/mineral_cu128.sif with branch focus-adv-cu128)')
     ap.add_argument('--resumable', action='store_true',
                     help='supervisor continues a stopped run from ckpt/resume.pth (needs code from 328d7b8 on)')
     args = ap.parse_args()
@@ -167,7 +168,7 @@ def main():
             continue
         env_file = f'{args.batch}/{task}_{arm}.yaml'
         cmd = ['uv', 'run', '--locked', 'python', 'spawner.py', '--task_name', 'focus', '--env_files', env_file,
-               '--deployment', 'slurm', '--docker', *(['--container', 'docker', '--docker_image', PC_IMAGE] if args.cluster == 'pc' else ['--docker_image', IMAGE]),
+               '--deployment', 'slurm', '--docker', *(['--container', 'docker', '--docker_image', PC_IMAGE] if args.cluster == 'pc' else ['--docker_image', args.image]),
                '--gpu_constraint', args.gpu_constraint, '--supervisor_dir', SUPERVISOR,
                '--no-deploy_now', '--priority', str(args.priority), '--runtime', args.runtime,
                '--git_commit', commit, '--git_branch', args.git_branch, '--set', f'seed={seed}']
