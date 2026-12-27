@@ -34,6 +34,7 @@ mentor:
   eval_episodes_per_env: 2  # as SHAC/FOCUS eval: num_actors * 2 episodes
 
   demos:
+    stage1_path: null  # DIAGNOSTIC (27 Dec P1): Stage I inverts this file (same episodes); downstream uses path
     path: ""
     n_trajs: 8
     subsample_factor: 1

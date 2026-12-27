@@ -317,3 +317,15 @@ m8drawfact:
   arms: [cheap-track-rponly-draw1, cheap-rponly-draw1, cheap-track-draw1, cheap-draw1]
   skip:
     snu_humanoid: [cheap-draw1]
+
+# P1 (DIAGNOSTIC, privileged mixed conditions): where noise enters, sigma 0.1, 8 first-set episodes, 24 rounds, tuning
+# seeds. A clean / clean = m1hum cheap-r24 (Humanoid), m1auto cheap (SNU); B noisy / noisy = m7noisep seed 10 + the nz01
+# cells here (seeds 20, 30); C = Stage I clean, downstream noisy (nz01-st1first8); D = Stage I noisy, downstream clean
+# (first8-st1nz01). Inputs mentor/inputs/noise_iso/<task>/. Seed 10 of C and D first.
+m8noiseiso:
+  seeds: tuning
+  tasks: [humanoid, snu_humanoid]
+  arms: [cheap-r24-nz01, cheap-r24-nz01-st1first8, cheap-r24-first8-st1nz01, cheap-nz01, cheap-nz01-st1first8, cheap-first8-st1nz01]
+  skip:
+    humanoid: [cheap-nz01, cheap-nz01-st1first8, cheap-first8-st1nz01]
+    snu_humanoid: [cheap-r24-nz01, cheap-r24-nz01-st1first8, cheap-r24-first8-st1nz01]

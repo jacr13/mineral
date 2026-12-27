@@ -1121,7 +1121,8 @@ class MENTOR(Agent):
         self.generator.manual_seed(self.seed)
 
         # --- Demonstrations (state only) ---
-        demos = get_demos(self.device, **cfg.demos)
+        demo_cfg = {k: v for k, v in dict(cfg.demos).items() if k != 'stage1_path'}
+        demos = get_demos(self.device, **demo_cfg)
         stored_actions = demos.pop('act')  # never read (state-only imitation), except by the flagged audit below
         self.expert_return = float(demos['expert_return'])
         D = self.spec.obs_dim
@@ -1169,7 +1170,25 @@ class MENTOR(Agent):
         T = self.S.shape[1]
         self.valid = torch.arange(T, device=self.device)[None] < self.lengths[:, None]
         S_valid = self.S[self.valid]
-        self.w_step = 1.0 / (self.S1[self.valid] - S_valid).std(0).clamp_min(1e-8)
+        # Stage I inputs. demos.stage1_path (DIAGNOSTIC, 27 Dec P1): Stage I inverts the transitions of another file of
+        # the same episodes (same shapes and lengths; e.g. clean vs noisy states) while everything downstream (reference
+        # selection, teacher targets, resets, replay) uses demos.path. w_step (the Stage I residual weights) is used by
+        # Stage I only, so it is taken from the Stage I file.
+        self.S_stage1, self.S1_stage1 = self.S, self.S1
+        st1 = cfg.demos.get('stage1_path', None)
+        if st1:
+            d1 = get_demos(self.device, **{**demo_cfg, 'path': st1})
+            o1, n1 = d1['obs'], d1['next_obs']
+            o1 = o1['obs'] if isinstance(o1, dict) else o1
+            n1 = n1['obs'] if isinstance(n1, dict) else n1
+            S_a, S1_a = o1[..., :D].float().contiguous(), n1[..., :D].float().contiguous()
+            if S_a.shape != self.S.shape or bool((self._lengths(d1['done']) < self.lengths).any()):
+                raise ValueError(f'demos.stage1_path {st1}: shapes or lengths differ from demos.path')
+            if not (torch.isfinite(S_a[self.valid]).all() and torch.isfinite(S1_a[self.valid]).all()):
+                raise ValueError(f'demos.stage1_path {st1}: non-finite states within the valid steps')
+            self.S_stage1, self.S1_stage1 = torch.nan_to_num(S_a), torch.nan_to_num(S1_a)
+            print(f'[MENTOR] DIAGNOSTIC: Stage I inverts {st1}; downstream uses {cfg.demos.path}')
+        self.w_step = 1.0 / (self.S1_stage1[self.valid] - self.S_stage1[self.valid]).std(0).clamp_min(1e-8)
         self.w_state = 1.0 / S_valid.std(0).clamp_min(1e-6)  # state spread, for distances between dataset states
 
         # --- Policy ---
@@ -1258,7 +1277,7 @@ class MENTOR(Agent):
     # ---- Stage I ----
     def invert(self):
         cfg = self.mentor_config.invert
-        s, s1 = self.S[self.valid], self.S1[self.valid]
+        s, s1 = self.S_stage1[self.valid], self.S1_stage1[self.valid]  # = S, S1 unless demos.stage1_path
         n = s.shape[0]
         if self.full_state and self.spec.stage1 != 'invert':  # actions read off the observations, no simulation
             t0 = time.time()
@@ -1397,7 +1416,7 @@ class MENTOR(Agent):
             raise ValueError('invert.policy_prior needs a Levenberg-Marquardt Stage I (stage1=invert)')
         if self.audit_actions is not None or int(self.mentor_config.get('synergies', {}).get('dims', 0)) > 0:
             raise ValueError('invert.policy_prior is incompatible with the action audit and with synergies')
-        s, s1 = self.S[self.valid], self.S1[self.valid]
+        s, s1 = self.S_stage1[self.valid], self.S1_stage1[self.valid]
         t0 = time.time()
         self.policy.eval()
         prior = torch.cat([self.policy(s[i : i + 65536]).clamp(-1, 1) for i in range(0, s.shape[0], 65536)])

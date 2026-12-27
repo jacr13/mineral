@@ -119,6 +119,13 @@ PARTS = {
     # X1 second draw (25 Dec): 8 episodes drawn from 8..127 (seed 1, nested by order; mentor/inputs/demo_draw1/<task>/,
     # results/scripts/make_demo_draw.py), attached at experts/demos by the launch; n_trajs = N takes the first N
     'draw1': lambda task: {'demos.path': 'experts/demos/' + TASKS[task][0].replace('.pt', '_draw1.pt')},
+    # 27 Dec P1 (DIAGNOSTIC, privileged): where noise enters. Inputs from mentor/inputs/noise_iso/<task>/ (attached at
+    # experts/demos): first8 = the first 8 clean episodes, nz01 file = the shared sigma 0.1 file. first8 sets the
+    # downstream demonstrations (reference selection, targets, resets, replay) to the clean file; st1first8 / st1nz01 set
+    # the Stage I input (demos.stage1_path) to the clean / noisy file.
+    'first8': lambda task: {'demos.path': 'experts/demos/' + TASKS[task][0].replace('.pt', '_first8.pt')},
+    'st1first8': lambda task: {'demos.stage1_path': 'experts/demos/' + TASKS[task][0].replace('.pt', '_first8.pt')},
+    'st1nz01': lambda task: {'demos.stage1_path': 'experts/demos/' + TASKS[task][0].replace('.pt', '_noise0.1.pt')},
     # S2 (25 Dec): the iLQR corrective teacher (ILQRTeacher: FD Jacobians along the student's own K-step rollout,
     # demo-tracking cost on every step, trust region around the anchored student actions, line search; label = its first
     # corrected action). Defaults kept and recorded: ilqr_r 1, ilqr_qf 1, ilqr_iters 1, ilqr_jacobian fd,
