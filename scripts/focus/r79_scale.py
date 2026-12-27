@@ -128,6 +128,22 @@ def main():
                          f'r79:{task}:{arm}:final': f'{np.mean(list(fin.values())):.3f}', f'r79:{task}:{arm}:stepsTc': f'{Tc * 3600 * rate / 1e6:.0f}'})
             for s in c:
                 rows += [dict(task=task, arm=arm, seed=s, quantity='atTc', value=sc[s]), dict(task=task, arm=arm, seed=s, quantity='final', value=fin[s])]
+        # interaction-matched (writer R79): the default trains 10 M (Ant) / 15 M (Humanoid, SNU) steps; PPO's periodic
+        # evaluations start above that, so PPO is read at its first evaluation after step 0 (no interpolation down to the
+        # default's budget), next to the default's final score
+        dbud = int(np.median([r[0][-1] for r in prof.values()]))
+        md += ['', f'Interaction-matched (separate from the time-matched reading above): the default\'s budget is {dbud / 1e6:.0f} M steps; '
+               'each PPO arm at its first periodic evaluation (more steps than the default\'s whole budget; PPO is not evaluated earlier).', '',
+               '| arm | steps | score per seed | mean |', '|:-|-:|:-|-:|',
+               f"| default (final protocol score) | {dbud / 1e6:.0f} M | {', '.join(f'{dfin[s]:.3f}' for s in SEEDS)} | {np.mean(list(dfin.values())):.3f} |"]
+        for arm in sorted(cells, key=lambda x: (x.split('_')[1], -int(x.split('_n')[-1]))):
+            c = cells[arm]
+            fe = {s: (c[s]['steps'][1], c[s]['score'][1]) for s in c if len(c[s]['steps']) > 1}
+            st1 = int(np.median([v[0] for v in fe.values()]))
+            md.append(f"| {arm} | {st1 / 1e6:.0f} M | {', '.join(f'{fe[s][1]:.3f}' if s in fe else '-' for s in SEEDS)} | "
+                      f"{np.mean([v[1] for v in fe.values()]):.3f} |")
+            vals[f'r79:{task}:{arm}:first'] = f'{np.mean([v[1] for v in fe.values()]):.3f}'
+            vals[f'r79:{task}:{arm}:firststeps'] = f'{st1 / 1e6:.0f}'
         # reproduction of R45's at-T reading
         md += ['', '| reproduction of R45 at T (last evaluation at or before T) | recomputed | stored p9scale_axis (2 decimals) | match (within rounding) |', '|:-|-:|-:|:-|']
         for arm, c in sorted(cells.items()):
