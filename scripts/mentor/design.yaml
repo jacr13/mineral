@@ -305,3 +305,15 @@ m7noise:
     ant: [cheap-r24-nz01, cheap-r24-nz03, cheap-r24-nz06, cheap-r24-nz1]
     snu_humanoid: [cheap-r24-nz01, cheap-r24-nz03, cheap-r24-nz06, cheap-r24-nz1]
     humanoid: [cheap-nz01, cheap-nz03, cheap-nz06, cheap-nz1]
+
+# ---- Requests of 27 Dec ----
+
+# P0: factorial F1 on the second draw (episodes 93, 103, 114, 25, 15, 31, 55, 73; all eight), reported seeds, the
+# frozen templates with only the demonstration file changed. A = track-rponly, B = rponly, C = track, D = cheap.
+# SNU (24 rounds): A-C new, D = m7draw cheap-draw1-d8 (identical resolved settings). Humanoid (12 rounds): A-D new.
+m8drawfact:
+  seeds: reported
+  tasks: [snu_humanoid, humanoid]
+  arms: [cheap-track-rponly-draw1, cheap-rponly-draw1, cheap-track-draw1, cheap-draw1]
+  skip:
+    snu_humanoid: [cheap-draw1]
