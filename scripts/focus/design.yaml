@@ -924,3 +924,20 @@ p35dronestab:
   n_seeds: 5
   tasks: [drone10m]
   arms: [f_fix_win1__anneal__skip1e4, f_fix_win1__anneal__gclip50, f_fix_ot__anneal__skip1e4, f_fix_ot__anneal__gclip50, f_fix_win1__anneal__dist__skip1e4, f_fix_win1__anneal__dist__gclip50, f_fix_ot__anneal__dist__skip1e4, f_fix_ot__anneal__dist__gclip50, f_fix_adv_sn__anneal__skip1e4, f_fix_adv_sn__anneal__gclip50, f_fix_adv_sn__anneal__dist__skip1e4, f_fix_adv_sn__anneal__dist__gclip50]
+
+# writer R83, Joao 2026-12-27: the six R78 conditions (actor lr 0.001) on seeds 400 / 500, completing the five-seed grid;
+# task files identical to p31dronestable; controls = p30dronerep (Bamboo, as R77 seeds 400 / 500)
+p36dronelr45:
+  seeds: reported
+  n_seeds: 5
+  tasks: [drone10m]
+  arms: [f_fix_win1__anneal__alr0.001, f_fix_ot__anneal__alr0.001, f_fix_win1__anneal__dist__alr0.001,
+         f_fix_ot__anneal__dist__alr0.001, f_fix_adv_sn__anneal__alr0.001, f_fix_adv_sn__anneal__dist__alr0.001]
+
+# writer R84, Joao 2026-12-27: R72's three full-bank soft banks on SNU seeds 600-1000 (task files = p16avail / p26softtrim
+# plus kept snapshots at 1 / 2 / 4 / 8 M for the early-checkpoint diagnostics)
+p37snutrim:
+  seeds: reported_hi
+  n_seeds: 5
+  tasks: [snu_humanoid]
+  arms: [f_fix_win1_all__anneal, f_fix_win1_all_trim50start__anneal, f_fix_win1_all_trim50end__anneal]
