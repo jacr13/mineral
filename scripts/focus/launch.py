@@ -122,6 +122,8 @@ def main():
     ap.add_argument('--pack', action='store_true',
                     help='mark the runs of tasks in PACK packable (supervisor pilots: several runs on one GPU); '
                     'others stay ordinary jobs')
+    ap.add_argument('--pack_spec', default=None,
+                    help='SHARE,HOURS,GB: mark every run of this launch packable with this spec (overrides PACK; e.g. the pc pilot)')
     ap.add_argument('--resumable', action='store_true',
                     help='supervisor continues a stopped run from ckpt/resume.pth (needs code from 328d7b8 on)')
     args = ap.parse_args()
@@ -182,7 +184,11 @@ def main():
             spec = PACK_PROBE
         elif task in ('humanoid', 'snu_humanoid') and not arm.endswith('__tm') and arm.split('__')[0] in PACK_HUMANOID_BASELINES:
             spec = PACK_HUMANOID_BASELINES[arm.split('__')[0]]
-        if args.pack and spec:
+        if args.pack_spec:
+            share, hours, mem_gb = (float(x) for x in args.pack_spec.split(','))
+            cmd += ['--packable', '--gpu_share', str(share), '--gpu_mem_gb', str(mem_gb),
+                    '--expected_seconds', str(int(hours * 3600))]
+        elif args.pack and spec:
             if task in PACK_TM and arm.endswith('__tm') and not args.resumable:
                 raise SystemExit(f'{task}:{arm}: long packed runs need --resumable')
             share, hours, mem_gb = spec
