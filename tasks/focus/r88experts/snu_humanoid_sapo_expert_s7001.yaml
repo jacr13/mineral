@@ -1,0 +1,34 @@
+# Writer R88 (28 Dec): independent DFlex snu_humanoid task-reward expert. Recipe tasks/sapo/dflex_snu_humanoid.yaml (SAPO,
+# 10M steps, actor 512-256, critic 256-256), the original SNU expert's recipe being unverified (Joao: pick one). Seed 7001 and
+# the final checkpoint fixed before training. Final evaluation: 128 deterministic episodes (2 x 64 envs), rollouts saved.
+task:
+  name: DFlex
+  env:
+    env_name: snu_humanoid
+agent:
+  name: SAPO/DFlexAnt
+  shac:
+    max_epochs: 5000
+    max_agent_steps: 10000000
+    critic_optim_kwargs:
+      lr: 5e-4
+    target_critic_alpha: 0.995
+  network:
+    actor_kwargs:
+      mlp_kwargs:
+        units: [512, 256]
+    critic_kwargs:
+      mlp_kwargs:
+        units: [256, 256]
+  protocol_eval: false
+  eval_deterministic: true
+  save_eval_rollouts: true
+logdir: "workdir/R88-SNU-SAPO-expert-s7001/$(date +%Y%m%d-%H%M%S.%2N)"
+wandb:
+  mode: offline
+run: train_eval
+seed: 7001
+sweep:
+  seed: [7001]
+spawner:
+  runtime: 12h
