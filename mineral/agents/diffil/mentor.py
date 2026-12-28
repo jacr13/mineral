@@ -532,6 +532,13 @@ class RejoinTeacher:
         # distance to the demonstration state k steps after the window start; last_weight scales today's last-state
         # term. Defaults (0, 1) are today's cost exactly.
         self.running = float(cfg.get('running_weight', 0.0))
+        # teacher.screen_cost (28 Dec M9.1): how the screened window is chosen among the candidates. objective (default):
+        # by the plan's own cost at the reference actions (today's behaviour); track: by the mean phase-adjusted state
+        # error over the horizon of the reference rollout (the tracking screen), the same for every objective
+        self.screen_cost = str(cfg.get('screen_cost', 'objective'))
+        if self.screen_cost not in ('objective', 'track'):
+            raise ValueError(f'teacher.screen_cost must be objective or track, not {self.screen_cost!r}')
+        self.screen_stats = []  # (share of states whose objective screen picks another window, n) per labelled batch
         self.last_weight = float(cfg.get('last_weight', 1.0))
         N, T, D = S.shape
         self.N, self.T, self.D = N, T, D
@@ -665,17 +672,18 @@ class RejoinTeacher:
                 y = sim(y, a, grad=False)
         return (1 - self.anchor_mix) * a_demo + self.anchor_mix * torch.stack(acts, 1)
 
-    def rollout(self, sim, x, a, grad):
+    def rollout(self, sim, x, a, grad, states=False):
         """Final state and the support-barrier penalty accumulated along the plan (its own length, K by default); with
-        teacher.running_weight > 0 also every state of the plan (n, len, D)."""
+        teacher.running_weight > 0 or states=True also every state of the plan (n, len, D)."""
+        keep = self.running > 0 or states
         y, outside, ys = x, 0.0, []
         for k in range(a.shape[1]):
             y = sim(y, a[:, k], grad=grad)
-            if self.running > 0:
+            if keep:
                 ys.append(y)
             if self.barrier > 0:
                 outside = outside + (((self.lo - y).clamp_min(0) + (y - self.hi).clamp_min(0)) * self.w).pow(2).sum(-1)
-        if self.running > 0:
+        if keep:
             return y, outside, torch.stack(ys, 1)
         return y, outside
 
@@ -814,8 +822,17 @@ class RejoinTeacher:
         a_ref_all = self.a_ref(traj_all, j_all)
         if self.screen:
             with torch.no_grad():
-                c0 = self.cost(self.rollout(self.sim_all, xr, a_ref_all, grad=False), a_ref_all, traj_all, j_all, a_ref_all, xr)
+                rolled = self.rollout(self.sim_all, xr, a_ref_all, grad=False, states=self.screen_cost == 'track')
+                c_obj = self.cost(rolled, a_ref_all, traj_all, j_all, a_ref_all, xr)
+                if self.screen_cost == 'track':  # the tracking screen for every objective (ties: lowest index)
+                    c0 = self.running_cost(rolled[2], traj_all, j_all, xr)
+                    alt = c_obj.view(n, m).argmin(1)
+                else:
+                    c0 = c_obj
             sel = c0.view(n, m).argmin(1)
+            if self.screen_cost == 'track':
+                self.screen_stats.append(((alt != sel).float().mean().item(), n))
+                c0 = c_obj  # the returned cost when iters == 0 stays the plan's own objective
             traj, jj = top[ar, sel], j[ar, sel]
             a_ref = self.a_ref(traj, jj)
             if self.anchor_policy is not None:
@@ -2034,6 +2051,10 @@ class MENTOR(Agent):
             stats['train/early_stop_share'] = float(np.mean([e[0] for e in early]))
             stats['train/early_stop_horizon_mean'] = float(np.mean([e[1] for e in early]))
             self.teacher.early_stats = []
+        sc = getattr(self.teacher, 'screen_stats', None)
+        if sc:  # teacher.screen_cost track: share of states where the objective screen would pick another window
+            stats['train/screen_disagree'] = float(sum(a * b for a, b in sc) / max(1, sum(b for _, b in sc)))
+            self.teacher.screen_stats = []
         return stats
 
     def _protocol_round(self):

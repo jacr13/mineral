@@ -329,3 +329,14 @@ m8noiseiso:
   skip:
     humanoid: [cheap-nz01, cheap-nz01-st1first8, cheap-first8-st1nz01]
     snu_humanoid: [cheap-r24-nz01, cheap-r24-nz01-st1first8, cheap-r24-first8-st1nz01]
+
+# ---- Requests of 28 Dec (M9), tuning stage on seeds 10 / 20 / 30, set A (first 8 episodes) ----
+# All arms use the shared tracking screen (scrtrack). M9.1: A track-rponly, B endpoint rponly, C track mixed, D endpoint
+# mixed (C, D save per-round policies and label banks for M9.3). M9.2: tracking at 0.25x / 4x the base action penalty,
+# both sources (1x = M9.1). M9.4: hybrid (0.5, 0.5), both sources. Humanoid 12 rounds K 16, SNU 24 rounds K 12.
+m9tune:
+  seeds: tuning
+  tasks: [humanoid, snu_humanoid]
+  arms: [cheap-track-rponly-scrtrack, cheap-rponly-scrtrack, cheap-track-scrtrack-saverounds, cheap-scrtrack-saverounds,
+         cheap-track-rponly-scrtrack-lam025x, cheap-track-rponly-scrtrack-lam4x, cheap-track-scrtrack-lam025x, cheap-track-scrtrack-lam4x,
+         cheap-hyb-rponly-scrtrack, cheap-hyb-scrtrack]

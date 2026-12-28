@@ -58,6 +58,9 @@ CHEAP = {
     'cartpoleswingup': {**_CHEAP, 'teacher.adaptive_tol': 0.05, 'augment.replay_batches': 1},
 }
 
+# the base action penalty of the rejoin teacher per task (DFlex default 0.05; SNU's frozen file sets 0.005)
+BASE_LAM = {'hopper': 0.05, 'ant': 0.05, 'humanoid': 0.05, 'snu_humanoid': 0.005, 'cheetah': 0.05, 'cartpoleswingup': 0.05}
+
 # gate thresholds of the tracking arms where the reported gate is a fixed tau (running-only cost / today's cost,
 # median on one batch at rounds 1 and 3, seed 10: results/running_cost)
 TRACK_GATE = {'ant': {'gate.tau': 45.0}}
@@ -119,6 +122,13 @@ PARTS = {
     # X1 second draw (25 Dec): 8 episodes drawn from 8..127 (seed 1, nested by order; mentor/inputs/demo_draw1/<task>/,
     # results/scripts/make_demo_draw.py), attached at experts/demos by the launch; n_trajs = N takes the first N
     'draw1': lambda task: {'demos.path': 'experts/demos/' + TASKS[task][0].replace('.pt', '_draw1.pt')},
+    # 28 Dec M9: the shared tracking screen for every objective (teacher.screen_cost track); the hybrid objective
+    # (running 0.5, last 0.5; the action penalty added once); tracking's action penalty at 0.25x / 4x the task's base
+    # (Humanoid 0.05, SNU 0.005: the frozen values)
+    'scrtrack': {'teacher.screen_cost': 'track'},
+    'hyb': {'teacher.running_weight': 0.5, 'teacher.last_weight': 0.5},
+    'lam025x': lambda task: {'teacher.action_reg': 0.25 * BASE_LAM[task]},
+    'lam4x': lambda task: {'teacher.action_reg': 4.0 * BASE_LAM[task]},
     # 27 Dec P1 (DIAGNOSTIC, privileged): where noise enters. Inputs from mentor/inputs/noise_iso/<task>/ (attached at
     # experts/demos): first8 = the first 8 clean episodes, nz01 file = the shared sigma 0.1 file. first8 sets the
     # downstream demonstrations (reference selection, targets, resets, replay) to the clean file; st1first8 / st1nz01 set
