@@ -651,6 +651,10 @@ def arm_task_file(batch, task, arm):
         return stability_task_file(batch, task, arm)
     if re.search(r'__alr[0-9.e-]+$', arm):
         return alr_task_file(batch, task, arm)
+    if re.search(r'__tau[0-9.e-]+$', arm):
+        return tau_task_file(batch, task, arm)
+    if re.search(r'__T[0-9]+$', arm):
+        return horizon_task_file(batch, task, arm)
     if arm.endswith('__dist'):
         return dist_task_file(batch, task, arm)
     if arm.endswith('__anneal'):
@@ -792,6 +796,35 @@ def alr_task_file(batch, task, arm):
     m = re.search(r'__alr([0-9.e-]+)$', arm)
     body = arm_task_file(batch, task, arm[: m.start()])
     body['agent']['shac'].setdefault('actor_optim_kwargs', {})['lr'] = float(m.group(1))
+    body['logdir'] = f'workdir/focus-{batch}-{task}-{arm}/$(date +%Y%m%d-%H%M%S.%2N)'
+    return body
+
+
+def tau_task_file(batch, task, arm):
+    """<arm>__tau<x> (writer R89): the arm with only the soft-selection temperature loss_best_of_k_tau changed (relative
+    scaling, K, W, T, the transport's entropic regularisation loss_ot_eps and everything else unchanged)."""
+    m = re.search(r'__tau([0-9.e-]+)$', arm)
+    body = arm_task_file(batch, task, arm[: m.start()])
+    assert 'loss_best_of_k_tau' in body['agent']['focus'], arm
+    body['agent']['focus']['loss_best_of_k_tau'] = float(m.group(1))
+    body['logdir'] = f'workdir/focus-{batch}-{task}-{arm}/$(date +%Y%m%d-%H%M%S.%2N)'
+    return body
+
+
+def horizon_task_file(batch, task, arm):
+    """<arm>__T<n> (writer R90): the differentiated rollout (agent.shac.horizon_len) set to n, at the same interaction
+    budget: max_epochs = ceil(max_agent_steps / (num envs * n)), so the linear learning-rate schedule (epoch / max_epochs)
+    covers the same fraction of interactions; the reward sub-window W, the critic and its minibatch count, the discount,
+    bootstrap and termination unchanged (the batch per update and the number of updates change with n)."""
+    import math
+    n = int(re.search(r'__T([0-9]+)$', arm).group(1))
+    body = arm_task_file(batch, task, arm[: -len(f'__T{n}')])
+    sh = body['agent']['shac']
+    W = body['agent']['focus'].get('loss_sub_window')
+    assert W in (None, 1) or n % int(W) == 0, (arm, W)
+    envs = int(body['task']['env'].get('numEnvs', 64))
+    sh['horizon_len'] = n
+    sh['max_epochs'] = int(math.ceil(float(sh['max_agent_steps']) / (envs * n)))
     body['logdir'] = f'workdir/focus-{batch}-{task}-{arm}/$(date +%Y%m%d-%H%M%S.%2N)'
     return body
 
