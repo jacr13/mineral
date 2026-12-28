@@ -172,8 +172,8 @@ class FOCUS(SHAC):
             cfg = dict(self.focus_config)
             cfg["imitation_loss_type"] = self.imitation_loss_type
             self.loss_fn = build_focus_loss(cfg, self.loss_sub_window or self.horizon_len, obs_dim, self.device)
-            if getattr(self.loss_fn, "select", "soft") == "mean_reward":  # writer R86
-                assert self.loss_sub_window == 1 and not self.loss_time_anchored, "mean_reward: W = 1, not time-anchored"
+            if getattr(self.loss_fn, "select", "soft") in ("mean_reward", "hard", "mean_sampled"):  # writer R86 / R91
+                assert self.loss_sub_window == 1 and not self.loss_time_anchored, "mean_reward / hard / mean_sampled: W = 1"
                 assert not self.critic_reward_normalize, "mean_reward: the reward map must be elementwise"
                 # valid demonstration lengths from the first done (states 0..first_done; the state after it is padding)
                 d = self.demos["done"].bool()
@@ -615,6 +615,17 @@ class FOCUS(SHAC):
                             "pool_size": torch.tensor(float(C.shape[1])), "k_eff": 1.0 / (p ** 2).sum(),
                             "per_step_costs": per_step_costs}
                 del C, R
+            elif getattr(self.loss_fn, "select", "soft") in ("hard", "mean_sampled"):
+                # writer R91: K fresh draws per query from the sampler, restricted to the valid frames (no padding);
+                # hard: g(min_k C_k) through the standard path; mean_sampled: sum_k g(C_k) / K (g per candidate)
+                B, T, d = obs_z.shape
+                loss, info = self.loss_fn(obs_z.reshape(B * T, 1, d), exp_z, expert_lens=self._demo_lens, sim_is_window=True)
+                info["per_step_costs"] = info["per_step_costs"].reshape(B, T)
+                info.pop("transport_plans", None)
+                if self.loss_fn.select == "mean_sampled":
+                    Ck = info.pop("per_candidate_costs")[:, :, 0]  # [B*T, K]
+                    per_step_rewards_mr = self._build_pseudo_rewards(Ck).mean(dim=1).reshape(B, T)
+                    info["per_step_costs"] = Ck.mean(dim=1).reshape(B, T)
             elif self.loss_sub_window is not None:  # as focus-adv: T / W sub-windows of W states, each its own query
                 B, T, d = obs_z.shape
                 W = self.loss_sub_window
@@ -629,8 +640,8 @@ class FOCUS(SHAC):
                 raise ValueError("BestOfK info missing per_step_costs for FOCUS")
             self._maybe_save_plan_heatmaps(info)
             per_step_costs = info.pop("per_step_costs")  # [B,T]
-            if getattr(self.loss_fn, "select", "soft") == "mean_reward":
-                per_step_rewards = per_step_rewards_mr  # writer R86: g applied per candidate, not to the mean cost
+            if getattr(self.loss_fn, "select", "soft") in ("mean_reward", "mean_sampled"):
+                per_step_rewards = per_step_rewards_mr  # writer R86 / R91: g applied per candidate, not to the mean cost
             else:
                 per_step_rewards = self._build_pseudo_rewards(per_step_costs)
         with torch.no_grad():  # diagnostics of non-finite epochs (logging only, nothing below changes training)

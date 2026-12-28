@@ -741,7 +741,11 @@ class BestOfK(nn.Module):
         # writer R86: select "mean_reward" (W = 1 only) = the exact expectation of the mapped single-draw (K = 1) reward
         # under this class's own sampler: the caller maps every candidate's cost and weights it with sampler_costs'
         # probabilities (episode uniform among the valid demonstrations, then start uniform within it). "soft" = as before.
-        assert select in ("soft", "mean_reward"), select
+        # writer R91: select "hard" = the candidate with the smallest cost (the caller maps its cost, g(min_k C_k));
+        # "mean_sampled" = forward also returns the K sampled candidates' per-step costs [B, K, T] (with gradients) in
+        # info["per_candidate_costs"], for the caller to map each and average (sum_k g(C_k) / K). Both draw the K
+        # candidates with the same sampler as "soft".
+        assert select in ("soft", "mean_reward", "hard", "mean_sampled"), select
         self.select = select
 
         # relative=True: the softmin over the K candidates acts on Lk / mean_k(Lk), the candidates' scores relative
@@ -918,6 +922,18 @@ class BestOfK(nn.Module):
         else:
             Lk, crit_info = crit_out, {}
 
+        if self.select == "hard":  # writer R91: the exact minimum over the K candidates (gradient through it only)
+            best = Lk.argmin(dim=1)  # [B]
+            loss = Lk.gather(1, best[:, None]).squeeze(1).mean()
+            info = {"Lk": Lk.detach(), "Lk_min": Lk.detach().min(dim=1).values.mean(), "Lk_mean": Lk.detach().mean(dim=1).mean(),
+                    "starts": starts.detach(), "best_idx": best.detach(), "k_eff": torch.tensor(1.0)}
+            if "per_step_costs" in crit_info:
+                pc = crit_info["per_step_costs"]  # [B, K, T]
+                info["per_step_costs"] = pc.gather(1, best[:, None, None].expand(-1, 1, pc.shape[-1])).squeeze(1)
+            if expert.dim() == 3 and expert.shape[0] != B:
+                info["expert_ids"] = expert_ids.detach()
+            return loss, info
+
         # ---- Softmin over K ----
         if self.relative:
             scale = Lk.detach().mean(dim=1, keepdim=True).clamp_min(1e-12)
@@ -956,6 +972,8 @@ class BestOfK(nn.Module):
             info["expert_ids"] = expert_ids.detach() if expert_ids is not None else None
         if "transport_plans" in crit_info:
             info["transport_plans"] = crit_info["transport_plans"].detach()
+        if self.select == "mean_sampled" and "per_step_costs" in crit_info:  # writer R91
+            info["per_candidate_costs"] = crit_info["per_step_costs"]  # [B, K, T], with gradients
 
         return loss, info
 
