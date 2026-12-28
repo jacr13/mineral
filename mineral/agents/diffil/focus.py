@@ -172,6 +172,14 @@ class FOCUS(SHAC):
             cfg = dict(self.focus_config)
             cfg["imitation_loss_type"] = self.imitation_loss_type
             self.loss_fn = build_focus_loss(cfg, self.loss_sub_window or self.horizon_len, obs_dim, self.device)
+            if getattr(self.loss_fn, "select", "soft") == "mean_reward":  # writer R86
+                assert self.loss_sub_window == 1 and not self.loss_time_anchored, "mean_reward: W = 1, not time-anchored"
+                assert not self.critic_reward_normalize, "mean_reward: the reward map must be elementwise"
+                # valid demonstration lengths from the first done (states 0..first_done; the state after it is padding)
+                d = self.demos["done"].bool()
+                first = torch.where(d.any(1), d.float().argmax(1), torch.full_like(d[:, 0], d.shape[1] - 1, dtype=torch.long))
+                self._demo_lens = (first + 1).to(torch.long)
+                print(f"[R86] mean_reward: demonstration lengths {self._demo_lens.tolist()} of {d.shape[1]} frames", flush=True)
         elif self.imitation_loss_type == "chamfer_pooled":  # ILD's pooled Chamfer cost per step (R32 (3))
             from .chamfer_loss import ChamferPooledPerStep
 
@@ -593,6 +601,20 @@ class FOCUS(SHAC):
             if self.loss_time_anchored:
                 assert self.loss_sub_window is None, "loss_sub_window with the time-anchored loss is not supported"
                 loss, info = self.loss_fn(obs_z, exp_z, sim_is_window=True, sim_times=torch.stack(time_window, dim=1))
+            elif getattr(self.loss_fn, "select", "soft") == "mean_reward":
+                # writer R86: the exact expectation of the mapped single-draw reward, sum_j p_j g(C_j), p = the sampler's
+                # episode / frame probabilities; g is _build_pseudo_rewards (elementwise), applied to each candidate's cost
+                B, T, d = obs_z.shape
+                C, p, frame = self.loss_fn.sampler_costs(obs_z.reshape(B * T, 1, d), exp_z, self._demo_lens)
+                R = self._build_pseudo_rewards(C)  # [B*T, P]
+                per_step_rewards_mr = (R * p[None]).sum(1).reshape(B, T)
+                per_step_costs = (C * p[None]).sum(1).reshape(B, T)
+                loss = per_step_costs.mean()
+                with torch.no_grad():
+                    info = {"Lk_min": C.min(dim=1).values.mean(), "Lk_mean": per_step_costs.mean(),
+                            "pool_size": torch.tensor(float(C.shape[1])), "k_eff": 1.0 / (p ** 2).sum(),
+                            "per_step_costs": per_step_costs}
+                del C, R
             elif self.loss_sub_window is not None:  # as focus-adv: T / W sub-windows of W states, each its own query
                 B, T, d = obs_z.shape
                 W = self.loss_sub_window
@@ -607,7 +629,10 @@ class FOCUS(SHAC):
                 raise ValueError("BestOfK info missing per_step_costs for FOCUS")
             self._maybe_save_plan_heatmaps(info)
             per_step_costs = info.pop("per_step_costs")  # [B,T]
-            per_step_rewards = self._build_pseudo_rewards(per_step_costs)
+            if getattr(self.loss_fn, "select", "soft") == "mean_reward":
+                per_step_rewards = per_step_rewards_mr  # writer R86: g applied per candidate, not to the mean cost
+            else:
+                per_step_rewards = self._build_pseudo_rewards(per_step_costs)
         with torch.no_grad():  # diagnostics of non-finite epochs (logging only, nothing below changes training)
             obs_ok = torch.stack([torch.isfinite(v).reshape(v.shape[0], v.shape[1], -1).all(-1)
                                   for v in obs_window.values()]).all(0)  # [B,T]

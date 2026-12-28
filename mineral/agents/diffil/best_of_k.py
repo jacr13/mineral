@@ -735,8 +735,14 @@ class BestOfK(nn.Module):
         criterion: Optional[BestOfKCriterion] = None,
         device: Optional[torch.device] = None,
         relative: bool = False,
+        select: str = "soft",
     ):
         super().__init__()
+        # writer R86: select "mean_reward" (W = 1 only) = the exact expectation of the mapped single-draw (K = 1) reward
+        # under this class's own sampler: the caller maps every candidate's cost and weights it with sampler_costs'
+        # probabilities (episode uniform among the valid demonstrations, then start uniform within it). "soft" = as before.
+        assert select in ("soft", "mean_reward"), select
+        self.select = select
 
         # relative=True: the softmin over the K candidates acts on Lk / mean_k(Lk), the candidates' scores relative
         # to each other, so the temperature means the same thing for every ground cost and alignment objective
@@ -804,6 +810,46 @@ class BestOfK(nn.Module):
         exp_idx = expert_ids.unsqueeze(-1).expand(B, K, T)  # [B,K,T]
         crops = bank[exp_idx, time_idx, :]  # [B,K,T,d]
         return crops
+
+    def sampler_probs(self, expert_lens: torch.Tensor, Nmax: int, T: int):
+        """writer R86: the probability _sample_expert_ids_and_starts gives each (demonstration, start) pair: a valid
+        demonstration (length >= T) uniformly, then a start uniformly in [0, len - T]. Returns p [M, Nmax] (0 where not
+        drawable), summing to 1."""
+        lens = expert_lens.to(torch.long)
+        valid = lens >= T
+        n_valid = int(valid.sum())
+        if n_valid == 0:
+            raise ValueError(f"No expert trajectory has length >= T={T}")
+        n_starts = (lens - T + 1).clamp_min(0)  # [M]
+        s = torch.arange(Nmax, device=lens.device)[None, :]
+        drawable = valid[:, None] & (s < n_starts[:, None])
+        p = drawable.float() / (n_valid * n_starts.clamp_min(1)[:, None].float())
+        return p
+
+    def sampler_costs(self, sim_win: torch.Tensor, bank: torch.Tensor, expert_lens: Optional[torch.Tensor] = None,
+                      chunk: int = 2048):
+        """writer R86: for W = 1, the criterion's cost of every query state against every drawable bank state, [B, P]
+        (the OT criterion on a 1 x 1 window = its ground cost; checked against the criterion itself in tests), with each
+        state's sampler probability p [P] and frame index [P]. Gradients flow to sim_win; the bank is detached."""
+        B, T, d = sim_win.shape
+        assert T == 1 and self.input_type == "state", "mean_reward needs W = 1 and input_type state"
+        assert isinstance(self.criterion, OTSinkhornCriterion), "mean_reward: the OT criterion only"
+        crit = self.criterion
+        assert crit.cost_type == "huber" or not crit.use_huber_speedup, "mean_reward: loss_use_huber_speedup must be off"
+        M, Nmax, _ = bank.shape
+        if expert_lens is None:
+            expert_lens = torch.full((M,), Nmax, device=bank.device, dtype=torch.long)
+        p = self.sampler_probs(expert_lens, Nmax, T).reshape(-1)  # [M*Nmax]
+        keep = p > 0
+        pool = bank.detach().reshape(M * Nmax, d)[keep]
+        frame = torch.arange(Nmax, device=bank.device).repeat(M)[keep]
+        y = self.feat(pool[None])[0]  # [P, d']
+        x = self.feat(sim_win)[:, 0]  # [B, d']
+        Cs = []
+        for i in range(0, B, chunk):
+            C, _ = crit._cost_matrix(x[None, i:i + chunk], y[None])
+            Cs.append(C[0])
+        return torch.cat(Cs, 0), p[keep], frame
 
     def forward(
         self,

@@ -91,6 +91,7 @@ def build_focus_loss(config, horizon_len, feature_dim, device):
         device=device,
         relative=bool(get("loss_best_of_k_relative", False)),
         criterion=criterion,
+        select=get("loss_best_of_k_select", "soft"),  # writer R86
     )
 
 

@@ -40,6 +40,7 @@ focus:
   loss_cost_units: legacy
   # true = best-of-K softmin on scores relative to their mean over the K candidates (scale-free temperature)
   loss_best_of_k_relative: false
+  loss_best_of_k_select: soft  # writer R86: mean_reward = exact expectation of the mapped K = 1 reward (W = 1)
   # reward = phi(c) - c: null = for neg / log_exp / 1_over_1_plus_loss only (reported runs), true = every map
   critic_reward_minus_cost: null
   # legacy | none | sapo: SAPO's entropy terms (see focus.py); legacy = every earlier run
