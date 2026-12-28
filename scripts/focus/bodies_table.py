@@ -28,7 +28,8 @@ TABLES = os.path.join(FOCUS, 'results/tables')
 ARMS = [('fpaper', 'FOCUS, transport reward', 5), ('advsn', 'FOCUS, spectral-norm discriminator', 5),
         ('alive', 'constant reward (control)', 3)]
 # writer R55 (3): FOCUS with the reward on single states against one random expert state (W = 1, K = 1), 416 muscles only
-EXTRA_ARMS = {'m416': [('w1k1', 'FOCUS, W = 1, K = 1 (R55 (3))', 5), ('w1k8', 'FOCUS, W = 1, K = 8 (R56)', 5)]}
+EXTRA_ARMS = {'m416': [('w1k1', 'FOCUS, W = 1, K = 1 (R55 (3))', 5), ('w1k8', 'FOCUS, W = 1, K = 8 (R56)', 5),
+                       ('w1mean', 'FOCUS, W = 1, exact mean of the mapped K = 1 reward (R86)', 5)]}
 BODIES = {'m356': ('M356C-SRC', '356 muscles (arms, fused hands)'), 'm416': ('M416C-SRC', '416 muscles (arms, hands)')}
 FIELDS = ('dist', 'speed', 'period', 'full', 'ret')
 
