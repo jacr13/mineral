@@ -340,3 +340,16 @@ m9tune:
   arms: [cheap-track-rponly-scrtrack, cheap-rponly-scrtrack, cheap-track-scrtrack-saverounds, cheap-scrtrack-saverounds,
          cheap-track-rponly-scrtrack-lam025x, cheap-track-rponly-scrtrack-lam4x, cheap-track-scrtrack-lam025x, cheap-track-scrtrack-lam4x,
          cheap-hyb-rponly-scrtrack, cheap-hyb-scrtrack]
+
+# ---- Requests of 28 Dec (M9), reporting stage on seeds 100 .. 1000 (frozen 29 Dec from m9tune) ----
+# M9.1: endpoint with the shared tracking screen, both sources (tracking controls reused: m4fact cheap-track-rponly /
+# cheap-track, identical selection). M9.4: hybrid, both sources. M9.2 freeze (highest mixed tuning mean): Humanoid 4x
+# base λ (0.2; mixed 0.774 / 0.771 / 0.850 at 0.25x / 1x / 4x) -> tracking 4x both sources; SNU 1x (0.596 / 0.617 /
+# 0.440) -> no new runs, the M9.1 tracking controls are the selected teacher.
+m9rep:
+  seeds: reported
+  tasks: [humanoid, snu_humanoid]
+  arms: [cheap-scrtrack, cheap-rponly-scrtrack, cheap-hyb-scrtrack, cheap-hyb-rponly-scrtrack,
+         cheap-track-scrtrack-lam4x, cheap-track-rponly-scrtrack-lam4x]
+  skip:
+    snu_humanoid: [cheap-track-scrtrack-lam4x, cheap-track-rponly-scrtrack-lam4x]
