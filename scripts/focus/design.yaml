@@ -964,3 +964,11 @@ p40r88:
   tasks: [snu_humanoid]
   arms: [f_fix_win1_all__anneal__r88s7001, f_fix_win1_all_trim50start__anneal__r88s7001, f_fix_win1_all_trim50end__anneal__r88s7001,
          f_fix_win1_all__anneal__r88s7002, f_fix_win1_all_trim50start__anneal__r88s7002, f_fix_win1_all_trim50end__anneal__r88s7002]
+
+# writer R92, Joao 2026-12-28: RTX 3090 timings (R65 / p3time protocol: 5 % of the budget, seed 100, exclusive GPU) for the
+# three R80 matching controls (one draw, bank mean, nearest)
+p41time:
+  seeds: reported
+  n_seeds: 1
+  tasks: [hopper, ant, humanoid, snu_humanoid]
+  arms: [f_fix_win1_k1__anneal, f_fix_win1_mean__anneal, f_fix_r49_a2__anneal]
