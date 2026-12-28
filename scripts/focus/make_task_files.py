@@ -651,6 +651,8 @@ def arm_task_file(batch, task, arm):
         return stability_task_file(batch, task, arm)
     if re.search(r'__alr[0-9.e-]+$', arm):
         return alr_task_file(batch, task, arm)
+    if re.search(r'__r88s700[12]$', arm):
+        return r88_expert_task_file(batch, task, arm)
     if re.search(r'__tau[0-9.e-]+$', arm):
         return tau_task_file(batch, task, arm)
     if re.search(r'__T[0-9]+$', arm):
@@ -796,6 +798,24 @@ def alr_task_file(batch, task, arm):
     m = re.search(r'__alr([0-9.e-]+)$', arm)
     body = arm_task_file(batch, task, arm[: m.start()])
     body['agent']['shac'].setdefault('actor_optim_kwargs', {})['lr'] = float(m.group(1))
+    body['logdir'] = f'workdir/focus-{batch}-{task}-{arm}/$(date +%Y%m%d-%H%M%S.%2N)'
+    return body
+
+
+R88_DEMOS = {'r88s7001': 'DFlex_snu_r88s7001_full8_return6951_len1000.pt',  # md5 a0424c9b
+             'r88s7002': 'DFlex_snu_r88s7002_full8_return6856_len1000.pt'}  # md5 d09f755f
+
+
+def r88_expert_task_file(batch, task, arm):
+    """<arm>__r88s700<k> (writer R88): the arm with its demonstrations from an independently trained SNU expert (SAPO 10M,
+    seed 7001 / 7002, final checkpoint): the first eight 1000-step episodes of its 128 deterministic evaluation episodes,
+    in stored order (shared/demos/r88/*.json); trim_start / max_len cuts unchanged."""
+    if task != 'snu_humanoid':
+        raise ValueError(f'{arm}: R88 experts exist for snu_humanoid only')
+    tag = re.search(r'__(r88s700[12])$', arm).group(1)
+    body = arm_task_file(batch, task, arm[: -len(f'__{tag}')])
+    body['agent']['focus']['demos']['path'] = 'experts/demos/' + R88_DEMOS[tag]
+    assert int(body['agent']['focus']['demos']['n_trajs']) == 8, arm
     body['logdir'] = f'workdir/focus-{batch}-{task}-{arm}/$(date +%Y%m%d-%H%M%S.%2N)'
     return body
 
@@ -1064,7 +1084,7 @@ RESUME = {'+resume_ckpt': True}
 
 
 # writer R84: kept snapshots for the early-checkpoint diagnostics (same training; ckpt/snap_<k>k.pth with its normaliser)
-BATCH_SNAPSHOTS = {'p37snutrim': [1_000_000, 2_000_000, 4_000_000, 8_000_000]}
+BATCH_SNAPSHOTS = {'p37snutrim': [1_000_000, 2_000_000, 4_000_000, 8_000_000], 'p40r88': [1_000_000, 2_000_000, 4_000_000, 8_000_000]}
 
 
 def main():
