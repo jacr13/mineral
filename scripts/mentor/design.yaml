@@ -384,3 +384,10 @@ m11onet:
   seeds: tuning
   tasks: [ant, humanoid, snu_humanoid]
   arms: [cheap-onestep, cheap-rponly-onestep, cheap-onestep-ph0, cheap-rponly-onestep-ph0]
+# M11.2 reporting (frozen 29 Dec from m11onet: both offset rules near the initial fit on every task; ph0 = the next
+# demonstrated state, the request's literal baseline). Controls reused: m4fact cheap-track(-rponly) / cheap-rponly,
+# m3main cheap (same access, schedule, selection).
+m11one:
+  seeds: reported
+  tasks: [ant, humanoid, snu_humanoid]
+  arms: [cheap-onestep-ph0, cheap-rponly-onestep-ph0]
