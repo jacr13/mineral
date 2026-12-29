@@ -391,3 +391,11 @@ m11one:
   seeds: reported
   tasks: [ant, humanoid, snu_humanoid]
   arms: [cheap-onestep-ph0, cheap-rponly-onestep-ph0]
+
+# ---- Requests of 29 Dec (M11.4): tracking's joint horizon x action-penalty search, set A mixed, tuning seeds ----
+# Each teacher's own selection (tracking screen = its objective); K in {8, 12, 16} x lambda multiplier {0.25, 1, 4} of the
+# task's base (Ant / Humanoid 0.05, SNU 0.005); selection = highest mean normalised return, ties: lower work, then base.
+m11ktune:
+  seeds: tuning
+  tasks: [ant, humanoid, snu_humanoid]
+  arms: [cheap-track-k8, cheap-track-k12, cheap-track-k16, cheap-track-k8-lam025x, cheap-track-k12-lam025x, cheap-track-k16-lam025x, cheap-track-k8-lam4x, cheap-track-k12-lam4x, cheap-track-k16-lam4x]
