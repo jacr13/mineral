@@ -122,6 +122,10 @@ PARTS = {
     # X1 second draw (25 Dec): 8 episodes drawn from 8..127 (seed 1, nested by order; mentor/inputs/demo_draw1/<task>/,
     # results/scripts/make_demo_draw.py), attached at experts/demos by the launch; n_trajs = N takes the first N
     'draw1': lambda task: {'demos.path': 'experts/demos/' + TASKS[task][0].replace('.pt', '_draw1.pt')},
+    # 29 Dec M10.2: SNU expert R88 seed 7001 (independently trained; first eight full-length episodes, pool indices
+    # 29-36; ../shared/demos/r88/), copied to mentor/inputs/r88_s7001/ and attached at experts/demos by the launch.
+    # Normalised by its own 128-episode pool mean (6419.15) in the export, not by the original expert's
+    'r88': lambda task: {'demos.path': 'experts/demos/DFlex_snu_r88s7001_full8_return6951_len1000.pt'},
     # 28 Dec M9: the shared tracking screen for every objective (teacher.screen_cost track); the hybrid objective
     # (running 0.5, last 0.5; the action penalty added once); tracking's action penalty at 0.25x / 4x the task's base
     # (Humanoid 0.05, SNU 0.005: the frozen values)

@@ -353,3 +353,12 @@ m9rep:
          cheap-track-scrtrack-lam4x, cheap-track-rponly-scrtrack-lam4x]
   skip:
     snu_humanoid: [cheap-track-scrtrack-lam4x, cheap-track-rponly-scrtrack-lam4x]
+
+# ---- Requests of 29 Dec (M10.2): the original four cells with the independently trained SNU expert R88 s7001 ----
+# A tracking replay only, B rejoining replay only, C tracking mixed, D rejoining mixed (MENTOR); each teacher's own
+# screen; SNU 24 rounds K 12 λ 0.005, everything else as m4fact / m3main. Launch with
+# --attach_input experts/demos=<mentor>/inputs/r88_s7001
+m10r88:
+  seeds: reported
+  tasks: [snu_humanoid]
+  arms: [cheap-track-rponly-r88, cheap-rponly-r88, cheap-track-r88, cheap-r88]
