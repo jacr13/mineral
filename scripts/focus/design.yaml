@@ -980,3 +980,11 @@ p42drawtrim:
   n_seeds: 5
   tasks: [snu_humanoid]
   arms: [f_fix_win1_k1_trim50start__anneal, f_fix_win1_k1_trim50end__anneal]
+
+# writer R95 (Joao 2026-12-29): seeds 600-1000 for the two-sided nearest control (R49 arm a3, p11nearest), the four clean
+# tasks; task files identical to the seed 100-500 arm (diffed)
+p43twoten:
+  seeds: reported_hi
+  n_seeds: 5
+  tasks: [hopper, ant, humanoid, snu_humanoid]
+  arms: [f_fix_r49_a3__anneal]
