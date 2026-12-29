@@ -407,3 +407,9 @@ m11bc:
   seeds: tuning
   tasks: [cheetah]
   arms: [cheap-clone-truelabels, cheap-clone-truelabels-fitconst, cheap-clone-truelabels-fit40k, cheap-clone-truelabels-fit40k-fitconst]
+# M11.3 reporting: FOCUS bl_bc's recipe (40 000 updates, constant lr) in MENTOR's clone, against m4clone
+# cheap-clone-truelabels (6 000 cosine), on every DFlex locomotion task with a clone row
+m11bcrep:
+  seeds: reported
+  tasks: [hopper, ant, humanoid, snu_humanoid, cheetah]
+  arms: [cheap-clone-truelabels-fit40k-fitconst]
