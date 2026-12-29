@@ -972,3 +972,11 @@ p41time:
   n_seeds: 1
   tasks: [hopper, ant, humanoid, snu_humanoid]
   arms: [f_fix_win1_k1__anneal, f_fix_win1_mean__anneal, f_fix_r49_a2__anneal]
+
+# writer R93, Joao 2026-12-29: one random draw (R80 one-draw arm) on the SNU banks without the first / last 50 frames,
+# paired with the existing nearest-state trims (p15trim) and the intact R80 runs (p13wink, p11nearest); snapshots 1/2/4/8 M
+p42drawtrim:
+  seeds: reported
+  n_seeds: 5
+  tasks: [snu_humanoid]
+  arms: [f_fix_win1_k1_trim50start__anneal, f_fix_win1_k1_trim50end__anneal]

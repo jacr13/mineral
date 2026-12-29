@@ -321,6 +321,7 @@ for _l in (64, 128, 256):
 # the first 8 SNU demonstrations all run the full 1000 steps, so 'last 50' = the first 950)
 F_ARMS['f_fix_r49_a2_trim50start'] = dict(F_ARMS['f_fix_r49_a2'], _trim_start=50)
 F_ARMS['f_fix_r49_a2_trim50end'] = dict(F_ARMS['f_fix_r49_a2'], _max_len=950)
+# writer R93: one random draw (K = 1, W = 1, the R80 one-draw arm) on the banks without the first / last 50 frames
 # writer R51 (K), confirmed by Joao 2026-12-18: the W = 1 arm of R49 (C) with K = 1 / 4 expert segments (K = 8 is f_fix_win1)
 for _k in (1, 4, 64, 512):  # 64 / 512: writer R59 (2), the candidate count between 8 and the full bank
     F_ARMS[f'f_fix_win1_k{_k}'] = dict(F_ARMS['f_fix_win1'], loss_best_of_k_k=_k)
@@ -385,6 +386,8 @@ F_ARMS['f_fix_win1_mean8'] = dict(F_ARMS['f_fix_win1'], loss_best_of_k_select='m
 # writer R72, Joao 2026-12-25: full-bank soft selection on SNU without the first / last 50 steps of each demonstration (as R54's
 # a2 trims; both banks 8 x 950 states)
 F_ARMS['f_fix_win1_all_trim50start'] = dict(F_ARMS['f_fix_win1_all'], _trim_start=50)
+F_ARMS['f_fix_win1_k1_trim50start'] = dict(F_ARMS['f_fix_win1_k1'], _trim_start=50)  # writer R93
+F_ARMS['f_fix_win1_k1_trim50end'] = dict(F_ARMS['f_fix_win1_k1'], _max_len=950)  # writer R93
 F_ARMS['f_fix_win1_all_trim50end'] = dict(F_ARMS['f_fix_win1_all'], _max_len=950)
 # writer R69 (5), Joao 2026-12-22: the whole-bank soft arm with the bounded map exp(-c) in place of
 # -log(1 - exp(-c) + delta). The f_fix arms already have critic_reward_minus_cost False (reward = phi(c)); the backbone's
@@ -1084,7 +1087,7 @@ RESUME = {'+resume_ckpt': True}
 
 
 # writer R84: kept snapshots for the early-checkpoint diagnostics (same training; ckpt/snap_<k>k.pth with its normaliser)
-BATCH_SNAPSHOTS = {'p37snutrim': [1_000_000, 2_000_000, 4_000_000, 8_000_000], 'p40r88': [1_000_000, 2_000_000, 4_000_000, 8_000_000]}
+BATCH_SNAPSHOTS = {'p37snutrim': [1_000_000, 2_000_000, 4_000_000, 8_000_000], 'p40r88': [1_000_000, 2_000_000, 4_000_000, 8_000_000], 'p42drawtrim': [1_000_000, 2_000_000, 4_000_000, 8_000_000]}
 
 
 def main():
