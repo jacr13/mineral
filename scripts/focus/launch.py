@@ -97,6 +97,8 @@ def main():
     ap.add_argument('--commit', default=None, help='code commit (default HEAD); relaunches keep the batch commit')
     ap.add_argument('--attach_input', action='append', default=[], metavar='DEST=LOCAL_DIR',
                     help='input shipped with each run (spawner --attach_input), e.g. demos not on the cluster')
+    ap.add_argument('--mcp_input', action='append', default=[], metavar='PATH',
+                    help='cluster input folder kept next to --attach_input (spawner --mcp_input), e.g. experts/demos')
     ap.add_argument('--pack', action='store_true',
                     help='mark the runs of tasks in PACK packable (supervisor pilots: several runs on one GPU); '
                     'others stay ordinary jobs')
@@ -153,6 +155,8 @@ def main():
             cmd += ['--cluster', args.cluster]
         for a in args.attach_input:
             cmd += ['--attach_input', a]
+        for a in args.mcp_input:
+            cmd += ['--mcp_input', a]
         if args.pack and task in PACK:
             share, hours, mem_gb = PACK[task]
             cmd += ['--packable', '--gpu_share', str(share), '--gpu_mem_gb', str(mem_gb),
