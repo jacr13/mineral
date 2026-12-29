@@ -312,7 +312,7 @@ class Agent:
             for k in ('early_termination', '+early_termination'):
                 if k in env_cfg:
                     del env_cfg[k]
-            env_cfg.numEnvs = 64
+            env_cfg.numEnvs = int(os.environ.get('MINERAL_PROTOCOL_ENVS', 64))  # 64 = the protocol; evaluation-only scripts may batch more
             env_cfg.no_grad = True
             env_cfg.render = False
             if cfg.task.name == 'DFlex':  # a DFlex option (Rewarped envs do not take it)
