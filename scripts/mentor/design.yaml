@@ -399,3 +399,11 @@ m11ktune:
   seeds: tuning
   tasks: [ant, humanoid, snu_humanoid]
   arms: [cheap-track-k8, cheap-track-k12, cheap-track-k16, cheap-track-k8-lam025x, cheap-track-k12-lam025x, cheap-track-k16-lam025x, cheap-track-k8-lam4x, cheap-track-k12-lam4x, cheap-track-k16-lam4x]
+
+# ---- Requests of 29 Dec (M11.3): behaviour-cloning audit on HalfCheetah, tuning seeds (privileged-action control) ----
+# A0 = m4clone cheap-clone-truelabels (6 000 updates, cosine 1e-3 -> 1e-5); A1 constant lr; A2 40 000 updates cosine;
+# A3 40 000 updates constant lr (= FOCUS bl_bc's recipe inside MENTOR's code)
+m11bc:
+  seeds: tuning
+  tasks: [cheetah]
+  arms: [cheap-clone-truelabels, cheap-clone-truelabels-fitconst, cheap-clone-truelabels-fit40k, cheap-clone-truelabels-fit40k-fitconst]

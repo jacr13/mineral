@@ -137,6 +137,11 @@ PARTS = {
     # with the default phase offsets (-2 .. 6) a one-step target can be the demonstration state at or behind the learner's
     # (offset -1 = the window start itself), so the cheapest label is to stay; ph0 = the next demonstrated state only
     'ph0': {'teacher.phase_offsets': [0]},
+    # 29 Dec M11.3 (cloning audit, privileged-action control): one factor at a time against FOCUS bl_bc's recipe
+    # (40 000 updates at a fixed learning rate 1e-3, final policy): fitconst = no cosine decay (lr_min = init_lr),
+    # fit40k = 40 000 initial-fit updates
+    'fitconst': {'fit.lr_min': 1e-3},
+    'fit40k': {'fit.init_steps': 40000},
     # 28 Dec M9: the shared tracking screen for every objective (teacher.screen_cost track); the hybrid objective
     # (running 0.5, last 0.5; the action penalty added once); tracking's action penalty at 0.25x / 4x the task's base
     # (Humanoid 0.05, SNU 0.005: the frozen values)
