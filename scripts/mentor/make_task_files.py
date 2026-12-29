@@ -134,6 +134,9 @@ PARTS = {
     # 29 Dec M11.2: one-step correction with the same reset access, candidates, K-step window selection, reference,
     # anchor, penalty, optimiser budget and fit as the matched rejoining control; only the first step is planned
     'onestep': {'teacher.plan_horizon': 1},
+    # with the default phase offsets (-2 .. 6) a one-step target can be the demonstration state at or behind the learner's
+    # (offset -1 = the window start itself), so the cheapest label is to stay; ph0 = the next demonstrated state only
+    'ph0': {'teacher.phase_offsets': [0]},
     # 28 Dec M9: the shared tracking screen for every objective (teacher.screen_cost track); the hybrid objective
     # (running 0.5, last 0.5; the action penalty added once); tracking's action penalty at 0.25x / 4x the task's base
     # (Humanoid 0.05, SNU 0.005: the frozen values)

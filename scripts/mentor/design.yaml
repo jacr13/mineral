@@ -383,4 +383,4 @@ m10pairedtest:
 m11onet:
   seeds: tuning
   tasks: [ant, humanoid, snu_humanoid]
-  arms: [cheap-onestep, cheap-rponly-onestep]
+  arms: [cheap-onestep, cheap-rponly-onestep, cheap-onestep-ph0, cheap-rponly-onestep-ph0]
