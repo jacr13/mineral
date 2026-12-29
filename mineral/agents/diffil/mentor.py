@@ -1836,6 +1836,10 @@ class MENTOR(Agent):
     # ---- training loop ----
     def train(self):
         cfg = self.mentor_config
+        if (cfg.get('paired', {}) or {}).get('history'):  # M10.3 diagnostic: paired fits on a saved history
+            from .mentor_paired import paired_train
+
+            return paired_train(self)
         self.t_start = time.time()
         rounds = int(cfg.rounds)
         max_sim_steps = int(cfg.get('max_sim_steps', 0) or 0)

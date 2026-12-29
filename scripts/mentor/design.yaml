@@ -362,3 +362,18 @@ m10r88:
   seeds: reported
   tasks: [snu_humanoid]
   arms: [cheap-track-rponly-r88, cheap-rponly-r88, cheap-track-r88, cheap-r88]
+
+# ---- Requests of 29 Dec (M10.3, diagnostic): paired fits on the 12 saved m9tune mixed histories (both collection
+# policies, seeds 10 / 20 / 30): two copies of the round-one policy fitted on the same retained states, tracking vs
+# rejoining first-action labels (mineral/agents/diffil/mentor_paired.py). One launch per history with
+# --only <task>:<arm>:<seed> --attach_input inputs/history=<mentor>/inputs/m10_3/<task>_<history arm>_<seed>
+m10paired:
+  seeds: tuning
+  tasks: [humanoid, snu_humanoid]
+  arms: [cheap-track-scrtrack-paired, cheap-scrtrack-paired]
+# one-round cluster smoke test of the paired fits (seed 10, rejoin-collected history)
+m10pairedtest:
+  seeds: tuning
+  n_seeds: 1
+  tasks: [humanoid, snu_humanoid]
+  arms: [cheap-scrtrack-paired-paired1]

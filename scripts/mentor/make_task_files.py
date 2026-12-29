@@ -126,6 +126,11 @@ PARTS = {
     # 29-36; ../shared/demos/r88/), copied to mentor/inputs/r88_s7001/ and attached at experts/demos by the launch.
     # Normalised by its own 128-episode pool mean (6419.15) in the export, not by the original expert's
     'r88': lambda task: {'demos.path': 'experts/demos/DFlex_snu_r88s7001_full8_return6951_len1000.pt'},
+    # 29 Dec M10.3 (diagnostic): paired fits on one saved m9tune history (final.pth + round files), attached per run
+    # at inputs/history by the launch (--attach_input inputs/history=<mentor>/inputs/m10_3/<task>_<arm>_<seed>);
+    # paired1 = one round only (cluster smoke test)
+    'paired': {'save_rounds': False, 'paired.history': 'inputs/history'},
+    'paired1': {'paired.max_rounds': 1},
     # 28 Dec M9: the shared tracking screen for every objective (teacher.screen_cost track); the hybrid objective
     # (running 0.5, last 0.5; the action penalty added once); tracking's action penalty at 0.25x / 4x the task's base
     # (Humanoid 0.05, SNU 0.005: the frozen values)
