@@ -131,6 +131,9 @@ PARTS = {
     # paired1 = one round only (cluster smoke test)
     'paired': {'save_rounds': False, 'paired.history': 'inputs/history'},
     'paired1': {'paired.max_rounds': 1},
+    # 29 Dec M11.2: one-step correction with the same reset access, candidates, K-step window selection, reference,
+    # anchor, penalty, optimiser budget and fit as the matched rejoining control; only the first step is planned
+    'onestep': {'teacher.plan_horizon': 1},
     # 28 Dec M9: the shared tracking screen for every objective (teacher.screen_cost track); the hybrid objective
     # (running 0.5, last 0.5; the action penalty added once); tracking's action penalty at 0.25x / 4x the task's base
     # (Humanoid 0.05, SNU 0.005: the frozen values)

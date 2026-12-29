@@ -377,3 +377,10 @@ m10pairedtest:
   n_seeds: 1
   tasks: [humanoid, snu_humanoid]
   arms: [cheap-scrtrack-paired-paired1]
+
+# ---- Requests of 29 Dec (M11.2): one-step correction with equal access (teacher.plan_horizon 1), tuning stage ----
+# Same templates as the matched rejoining controls (m3main cheap = mixed, m4fact cheap-rponly = replay only), set A.
+m11onet:
+  seeds: tuning
+  tasks: [ant, humanoid, snu_humanoid]
+  arms: [cheap-onestep, cheap-rponly-onestep]

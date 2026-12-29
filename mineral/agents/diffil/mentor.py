@@ -540,6 +540,10 @@ class RejoinTeacher:
             raise ValueError(f'teacher.screen_cost must be objective or track, not {self.screen_cost!r}')
         self.screen_stats = []  # (share of states whose objective screen picks another window, n) per labelled batch
         self.last_weight = float(cfg.get('last_weight', 1.0))
+        # teacher.plan_horizon (29 Dec M11.2): optimise only the first plan_horizon steps (1 = a one-step correction
+        # towards the next demonstrated state, nearest phase offset) after the window was chosen exactly as with the
+        # full horizon K (same candidates, eligibility, K-step screen and reference); 0 = the full horizon K
+        self.plan_k = int(cfg.get('plan_horizon', 0) or 0)
         N, T, D = S.shape
         self.N, self.T, self.D = N, T, D
         valid = torch.arange(T, device=device)[None] < lengths[:, None]
@@ -842,6 +846,15 @@ class RejoinTeacher:
             if self.early != 'off' and self.iters > self.early_after:
                 best_a, best = self.label_early_stop(x, traj, jj, a_ref)
                 self.last_choice = None  # plan_labels / gate.advantage are refused with early_stop (see the agent)
+                return best_a[:, 0], best
+            if 0 < self.plan_k < self.K:  # M11.2: a shorter plan after the K-step selection (targets follow self.K)
+                K0 = self.K
+                self.K = self.plan_k
+                try:
+                    best_a, best = self.optimise(self.sim_one, x, traj, jj, a_ref[:, : self.plan_k])
+                finally:
+                    self.K = K0
+                self.last_choice = (x, best_a, traj, jj)
                 return best_a[:, 0], best
             best_a, best = self.optimise(self.sim_one, x, traj, jj, a_ref)
             self.last_choice = (x, best_a, traj, jj)
