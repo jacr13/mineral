@@ -205,6 +205,7 @@ agent:
     loss_time_source: obs_phase
     bootstrap_episode_end: true
     loss_sub_window: 1
+    loss_valid_frames: true
   network:
     actor_kwargs:
       mlp_kwargs:

@@ -172,14 +172,18 @@ class FOCUS(SHAC):
             cfg = dict(self.focus_config)
             cfg["imitation_loss_type"] = self.imitation_loss_type
             self.loss_fn = build_focus_loss(cfg, self.loss_sub_window or self.horizon_len, obs_dim, self.device)
-            if getattr(self.loss_fn, "select", "soft") in ("mean_reward", "hard", "mean_sampled"):  # writer R86 / R91
-                assert self.loss_sub_window == 1 and not self.loss_time_anchored, "mean_reward / hard / mean_sampled: W = 1"
-                assert not self.critic_reward_normalize, "mean_reward: the reward map must be elementwise"
+            # writer R96: draw only valid demonstration frames under the soft rule too (default off = the original sampler)
+            self.loss_valid_frames = bool(self.focus_config.get("loss_valid_frames", False))
+            _sel = getattr(self.loss_fn, "select", "soft")
+            if _sel in ("mean_reward", "hard", "mean_sampled") or self.loss_valid_frames:  # writer R86 / R91 / R96
+                if _sel in ("mean_reward", "hard", "mean_sampled"):
+                    assert self.loss_sub_window == 1 and not self.loss_time_anchored, "mean_reward / hard / mean_sampled: W = 1"
+                    assert not self.critic_reward_normalize, "mean_reward: the reward map must be elementwise"
                 # valid demonstration lengths from the first done (states 0..first_done; the state after it is padding)
                 d = self.demos["done"].bool()
                 first = torch.where(d.any(1), d.float().argmax(1), torch.full_like(d[:, 0], d.shape[1] - 1, dtype=torch.long))
                 self._demo_lens = (first + 1).to(torch.long)
-                print(f"[R86] mean_reward: demonstration lengths {self._demo_lens.tolist()} of {d.shape[1]} frames", flush=True)
+                print(f"[R86/R96] valid demonstration lengths {self._demo_lens.tolist()} of {d.shape[1]} frames", flush=True)
         elif self.imitation_loss_type == "chamfer_pooled":  # ILD's pooled Chamfer cost per step (R32 (3))
             from .chamfer_loss import ChamferPooledPerStep
 
@@ -629,11 +633,13 @@ class FOCUS(SHAC):
             elif self.loss_sub_window is not None:  # as focus-adv: T / W sub-windows of W states, each its own query
                 B, T, d = obs_z.shape
                 W = self.loss_sub_window
-                loss, info = self.loss_fn(obs_z.reshape(B * (T // W), W, d), exp_z, sim_is_window=True)
+                vl = {"expert_lens": self._demo_lens} if self.loss_valid_frames else {}  # writer R96
+                loss, info = self.loss_fn(obs_z.reshape(B * (T // W), W, d), exp_z, sim_is_window=True, **vl)
                 info["per_step_costs"] = info["per_step_costs"].reshape(B, T)
                 info.pop("transport_plans", None)
             else:
-                loss, info = self.loss_fn(obs_z, exp_z, sim_is_window=True)
+                vl = {"expert_lens": self._demo_lens} if self.loss_valid_frames else {}  # writer R96
+                loss, info = self.loss_fn(obs_z, exp_z, sim_is_window=True, **vl)
             self.timer.end("train/compute_actor_loss/loss_fn")
 
             if "per_step_costs" not in info:

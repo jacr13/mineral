@@ -60,6 +60,9 @@ R96 = {"w1k1": "w1k1", "w1k8": "w1k8"}
 def make_r96(arm, seed):
     name, t = make("m416", R96[arm], seed)
     t["agent"]["focus"]["demos"]["path"] = "experts/demos/DiffNeuSim_walk_m416p3s5_demos128.pt"
+    # both arms draw only valid frames (states 0..first done = 0..998 of each walk): the post-terminal frame 999, which the
+    # seed-4 runs (R55 (3), R56) could draw with probability 1/1000 per draw, is excluded (writer R96)
+    t["agent"]["focus"]["loss_valid_frames"] = True
     name = f"m416e5_{arm}_s{seed}"
     t["logdir"] = f"workdir/focus-dns-bodies-{name}/$(date +%Y%m%d-%H%M%S.%2N)"
     return name, t
