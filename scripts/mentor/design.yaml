@@ -441,3 +441,15 @@ m12kBs:
   seeds: reported
   tasks: [snu_humanoid]
   arms: [cheap-k16-draw1, cheap-rponly-k16-draw1]
+
+# ---- Requests of 30 Dec (M12.4 / M12.6 / M12.5, Joao): longer training pilots on tuning seeds 10 / 20 / 30, set A ----
+# SNU: more rounds (48, 3 + 2 batches; checkpoints at 24 / 36 / 48) vs more supervision (24 rounds, 6 + 4 batches);
+# Humanoid: 48 rounds of the Figure 4 configuration (m4hum24 cheap-r24 with 48 rounds), separate pilot.
+m12snu:
+  seeds: tuning
+  tasks: [snu_humanoid]
+  arms: [cheap-r48-ck2436, cheap-b6r4]
+m12hum:
+  seeds: tuning
+  tasks: [humanoid]
+  arms: [cheap-r48-ck2436]

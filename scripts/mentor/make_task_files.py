@@ -142,6 +142,11 @@ PARTS = {
     # fit40k = 40 000 initial-fit updates
     'fitconst': {'fit.lr_min': 1e-3},
     'fit40k': {'fit.init_steps': 40000},
+    # 30 Dec M12.4-M12.6: 48 rounds with checkpoints at rounds 24 and 36 (and final); more supervision per round
+    # (6 learner + 4 replay batches instead of 3 + 2, 24 rounds)
+    'r48': {'rounds': 48},
+    'ck2436': {'ckpt_rounds': [24, 36]},
+    'b6r4': {'teacher.batches_per_round': 6, 'augment.replay_batches': 4},
     # 28 Dec M9: the shared tracking screen for every objective (teacher.screen_cost track); the hybrid objective
     # (running 0.5, last 0.5; the action penalty added once); tracking's action penalty at 0.25x / 4x the task's base
     # (Humanoid 0.05, SNU 0.005: the frozen values)

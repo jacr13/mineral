@@ -25,6 +25,7 @@ mentor:
   # D3: save each round the policy that received the labels and every proposed label with its gate decision
   # (ckpt/round_<r>_policy.pth, ckpt/round_<r>_labels.pt); files only, training unchanged
   save_rounds: False
+  ckpt_rounds: []  # rounds after whose fit a full checkpoint ckpt/round_<r>.pth is saved (M12.4)
   # M10.3 diagnostic: paired fits on a saved history (dir with final.pth and round files); null = normal training
   paired: {history: null, iters: 20, check_steps: 200, max_rounds: 0}
   # > 0: no new round starts once the total simulator steps reach this (budget-matched runs); 0 = rounds only
