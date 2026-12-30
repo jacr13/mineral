@@ -413,3 +413,19 @@ m11bcrep:
   seeds: reported
   tasks: [hopper, ant, humanoid, snu_humanoid, cheetah]
   arms: [cheap-clone-truelabels-fit40k-fitconst]
+# M11.4 reporting (frozen 30 Dec from m11ktune, results/data/m11_4_grid.json; all at the K 16 grid boundary):
+# Ant K 16 λ x1, Humanoid K 16 λ x4, SNU K 16 λ x1. Tracking A (replay only) and C (mixed), own selection.
+# Humanoid set A reused from m9rep cheap-track(-rponly)-scrtrack-lam4x (for tracking its own screen is the tracking
+# screen: identical selection). Set B = draw 1 (attach experts/demos=<mentor>/inputs/demo_draw1/<task>, per task).
+m11krepA:
+  seeds: reported
+  tasks: [ant, snu_humanoid]
+  arms: [cheap-track-k16, cheap-track-rponly-k16]
+m11krepBh:
+  seeds: reported
+  tasks: [humanoid]
+  arms: [cheap-track-lam4x-draw1, cheap-track-rponly-lam4x-draw1]
+m11krepBs:
+  seeds: reported
+  tasks: [snu_humanoid]
+  arms: [cheap-track-k16-draw1, cheap-track-rponly-k16-draw1]
