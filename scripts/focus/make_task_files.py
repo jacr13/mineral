@@ -321,6 +321,7 @@ for _l in (64, 128, 256):
 # the first 8 SNU demonstrations all run the full 1000 steps, so 'last 50' = the first 950)
 F_ARMS['f_fix_r49_a2_trim50start'] = dict(F_ARMS['f_fix_r49_a2'], _trim_start=50)
 F_ARMS['f_fix_r49_a2_trim50end'] = dict(F_ARMS['f_fix_r49_a2'], _max_len=950)
+# writer R93: one random draw (K = 1, W = 1, the R80 one-draw arm) on the banks without the first / last 50 frames
 # writer R51 (K), confirmed by Joao 2026-12-18: the W = 1 arm of R49 (C) with K = 1 / 4 expert segments (K = 8 is f_fix_win1)
 for _k in (1, 4, 64, 512):  # 64 / 512: writer R59 (2), the candidate count between 8 and the full bank
     F_ARMS[f'f_fix_win1_k{_k}'] = dict(F_ARMS['f_fix_win1'], loss_best_of_k_k=_k)
@@ -356,6 +357,11 @@ for _d, _base in (('gp10', 'f_fix_adv_gp10_noln'), ('sn', 'f_fix_adv_sn')):
 # on positions only: both terms see POSITION_DIMS)
 F_ARMS['f_fix_combn_sn_demos1'] = dict(F_ARMS['f_fix_combn_sn'], _n_trajs=1)
 F_ARMS['f_fix_combn_sn_pos'] = dict(F_ARMS['f_fix_combn_sn'], _positions=True)
+# writer R98 (Joao 2026-12-30): the spectral-normalised discriminator on the outcome of each transition only, D(s'),
+# with the full observation and with the pose features (the per-task pose mask of the _pos arms); everything else as
+# the transition arms f_fix_adv_sn / f_fix_adv_sn_pos
+F_ARMS['f_fix_adv_sn_out'] = dict(F_ARMS['f_fix_adv_sn'], adv_disc_input='outcome')
+F_ARMS['f_fix_adv_sn_pos_out'] = dict(F_ARMS['f_fix_adv_sn_pos'], adv_disc_input='outcome')
 # writer R52, confirmed by Joao 2026-12-18: (2) the reward on positions only (as f_fix_ot_pos) on sub-windows of W = 1 / 2 / 4
 # states; (1) the W = 1 arm with one demonstration (and with sigma-2 demonstrations: f_fix_win1__anneal__n2)
 for _w in (1, 2, 4):
@@ -385,6 +391,8 @@ F_ARMS['f_fix_win1_mean8'] = dict(F_ARMS['f_fix_win1'], loss_best_of_k_select='m
 # writer R72, Joao 2026-12-25: full-bank soft selection on SNU without the first / last 50 steps of each demonstration (as R54's
 # a2 trims; both banks 8 x 950 states)
 F_ARMS['f_fix_win1_all_trim50start'] = dict(F_ARMS['f_fix_win1_all'], _trim_start=50)
+F_ARMS['f_fix_win1_k1_trim50start'] = dict(F_ARMS['f_fix_win1_k1'], _trim_start=50)  # writer R93
+F_ARMS['f_fix_win1_k1_trim50end'] = dict(F_ARMS['f_fix_win1_k1'], _max_len=950)  # writer R93
 F_ARMS['f_fix_win1_all_trim50end'] = dict(F_ARMS['f_fix_win1_all'], _max_len=950)
 # writer R69 (5), Joao 2026-12-22: the whole-bank soft arm with the bounded map exp(-c) in place of
 # -log(1 - exp(-c) + delta). The f_fix arms already have critic_reward_minus_cost False (reward = phi(c)); the backbone's
@@ -422,7 +430,7 @@ ARMS.update({k: v for k, v in F_ARMS.items()})
 # Run-level settings, the same for every arm
 EVAL_EVERY = 500_000
 # Timing batch: a fraction of the budget on one GPU model; full-run times are extrapolated from it (REPORT)
-BUDGET_SCALE = {'p3time': 0.05, 'p8probe': 1 / 15}  # p8probe: ~1 M steps on the humanoids (packed step-rate probe)
+BUDGET_SCALE = {'p3time': 0.05, 'p8probe': 1 / 15, 'p41time': 0.05}  # p8probe: ~1 M steps on the humanoids (packed step-rate probe)
 
 
 def budget_of(batch, task, arm):
@@ -651,6 +659,12 @@ def arm_task_file(batch, task, arm):
         return stability_task_file(batch, task, arm)
     if re.search(r'__alr[0-9.e-]+$', arm):
         return alr_task_file(batch, task, arm)
+    if re.search(r'__r88s700[12]$', arm):
+        return r88_expert_task_file(batch, task, arm)
+    if re.search(r'__tau[0-9.e-]+$', arm):
+        return tau_task_file(batch, task, arm)
+    if re.search(r'__T[0-9]+$', arm):
+        return horizon_task_file(batch, task, arm)
     if arm.endswith('__dist'):
         return dist_task_file(batch, task, arm)
     if arm.endswith('__anneal'):
@@ -792,6 +806,53 @@ def alr_task_file(batch, task, arm):
     m = re.search(r'__alr([0-9.e-]+)$', arm)
     body = arm_task_file(batch, task, arm[: m.start()])
     body['agent']['shac'].setdefault('actor_optim_kwargs', {})['lr'] = float(m.group(1))
+    body['logdir'] = f'workdir/focus-{batch}-{task}-{arm}/$(date +%Y%m%d-%H%M%S.%2N)'
+    return body
+
+
+R88_DEMOS = {'r88s7001': 'DFlex_snu_r88s7001_full8_return6951_len1000.pt',  # md5 a0424c9b
+             'r88s7002': 'DFlex_snu_r88s7002_full8_return6856_len1000.pt'}  # md5 d09f755f
+
+
+def r88_expert_task_file(batch, task, arm):
+    """<arm>__r88s700<k> (writer R88): the arm with its demonstrations from an independently trained SNU expert (SAPO 10M,
+    seed 7001 / 7002, final checkpoint): the first eight 1000-step episodes of its 128 deterministic evaluation episodes,
+    in stored order (shared/demos/r88/*.json); trim_start / max_len cuts unchanged."""
+    if task != 'snu_humanoid':
+        raise ValueError(f'{arm}: R88 experts exist for snu_humanoid only')
+    tag = re.search(r'__(r88s700[12])$', arm).group(1)
+    body = arm_task_file(batch, task, arm[: -len(f'__{tag}')])
+    body['agent']['focus']['demos']['path'] = 'experts/demos/' + R88_DEMOS[tag]
+    assert int(body['agent']['focus']['demos']['n_trajs']) == 8, arm
+    body['logdir'] = f'workdir/focus-{batch}-{task}-{arm}/$(date +%Y%m%d-%H%M%S.%2N)'
+    return body
+
+
+def tau_task_file(batch, task, arm):
+    """<arm>__tau<x> (writer R89): the arm with only the soft-selection temperature loss_best_of_k_tau changed (relative
+    scaling, K, W, T, the transport's entropic regularisation loss_ot_eps and everything else unchanged)."""
+    m = re.search(r'__tau([0-9.e-]+)$', arm)
+    body = arm_task_file(batch, task, arm[: m.start()])
+    assert 'loss_best_of_k_tau' in body['agent']['focus'], arm
+    body['agent']['focus']['loss_best_of_k_tau'] = float(m.group(1))
+    body['logdir'] = f'workdir/focus-{batch}-{task}-{arm}/$(date +%Y%m%d-%H%M%S.%2N)'
+    return body
+
+
+def horizon_task_file(batch, task, arm):
+    """<arm>__T<n> (writer R90): the differentiated rollout (agent.shac.horizon_len) set to n, at the same interaction
+    budget: max_epochs = ceil(max_agent_steps / (num envs * n)), so the linear learning-rate schedule (epoch / max_epochs)
+    covers the same fraction of interactions; the reward sub-window W, the critic and its minibatch count, the discount,
+    bootstrap and termination unchanged (the batch per update and the number of updates change with n)."""
+    import math
+    n = int(re.search(r'__T([0-9]+)$', arm).group(1))
+    body = arm_task_file(batch, task, arm[: -len(f'__T{n}')])
+    sh = body['agent']['shac']
+    W = body['agent']['focus'].get('loss_sub_window')
+    assert W in (None, 1) or n % int(W) == 0, (arm, W)
+    envs = int(body['task']['env'].get('numEnvs', 64))
+    sh['horizon_len'] = n
+    sh['max_epochs'] = int(math.ceil(float(sh['max_agent_steps']) / (envs * n)))
     body['logdir'] = f'workdir/focus-{batch}-{task}-{arm}/$(date +%Y%m%d-%H%M%S.%2N)'
     return body
 
@@ -1031,7 +1092,7 @@ RESUME = {'+resume_ckpt': True}
 
 
 # writer R84: kept snapshots for the early-checkpoint diagnostics (same training; ckpt/snap_<k>k.pth with its normaliser)
-BATCH_SNAPSHOTS = {'p37snutrim': [1_000_000, 2_000_000, 4_000_000, 8_000_000]}
+BATCH_SNAPSHOTS = {'p37snutrim': [1_000_000, 2_000_000, 4_000_000, 8_000_000], 'p40r88': [1_000_000, 2_000_000, 4_000_000, 8_000_000], 'p42drawtrim': [1_000_000, 2_000_000, 4_000_000, 8_000_000], 'p44drawtrimah': [1_000_000, 2_000_000, 4_000_000, 8_000_000]}
 
 
 def main():

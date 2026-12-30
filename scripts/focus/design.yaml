@@ -941,3 +941,66 @@ p37snutrim:
   n_seeds: 5
   tasks: [snu_humanoid]
   arms: [f_fix_win1_all__anneal, f_fix_win1_all_trim50start__anneal, f_fix_win1_all_trim50end__anneal]
+
+# writer R89, Joao 2026-12-28: soft-selection temperature 0.05 / 0.2 against the p11window tau 0.1 control (same seeds)
+p38tau:
+  seeds: reported
+  n_seeds: 5
+  tasks: [ant, snu_humanoid]
+  arms: [f_fix_win1__anneal__tau0.05, f_fix_win1__anneal__tau0.2]
+
+# writer R90, Joao 2026-12-28: differentiated rollout T = 16 / 64 (W = 1) against the p11window T = 32 control (same seeds)
+p39horizon:
+  seeds: reported
+  n_seeds: 5
+  tasks: [ant, snu_humanoid]
+  arms: [f_fix_win1__anneal__T16, f_fix_win1__anneal__T64]
+
+# writer R88, Joao 2026-12-28: R84's three full-bank soft banks on two independently trained SNU experts (SAPO 10M,
+# seeds 7001 / 7002; first eight full-length evaluation episodes), learner seeds 100-500, snapshots 1 / 2 / 4 / 8 M
+p40r88:
+  seeds: reported
+  n_seeds: 5
+  tasks: [snu_humanoid]
+  arms: [f_fix_win1_all__anneal__r88s7001, f_fix_win1_all_trim50start__anneal__r88s7001, f_fix_win1_all_trim50end__anneal__r88s7001,
+         f_fix_win1_all__anneal__r88s7002, f_fix_win1_all_trim50start__anneal__r88s7002, f_fix_win1_all_trim50end__anneal__r88s7002]
+
+# writer R92, Joao 2026-12-28: RTX 3090 timings (R65 / p3time protocol: 5 % of the budget, seed 100, exclusive GPU) for the
+# three R80 matching controls (one draw, bank mean, nearest)
+p41time:
+  seeds: reported
+  n_seeds: 1
+  tasks: [hopper, ant, humanoid, snu_humanoid]
+  arms: [f_fix_win1_k1__anneal, f_fix_win1_mean__anneal, f_fix_r49_a2__anneal]
+
+# writer R93, Joao 2026-12-29: one random draw (R80 one-draw arm) on the SNU banks without the first / last 50 frames,
+# paired with the existing nearest-state trims (p15trim) and the intact R80 runs (p13wink, p11nearest); snapshots 1/2/4/8 M
+p42drawtrim:
+  seeds: reported
+  n_seeds: 5
+  tasks: [snu_humanoid]
+  arms: [f_fix_win1_k1_trim50start__anneal, f_fix_win1_k1_trim50end__anneal]
+
+# writer R95 (Joao 2026-12-29): seeds 600-1000 for the two-sided nearest control (R49 arm a3, p11nearest), the four clean
+# tasks; task files identical to the seed 100-500 arm (diffed)
+p43twoten:
+  seeds: reported_hi
+  n_seeds: 5
+  tasks: [hopper, ant, humanoid, snu_humanoid]
+  arms: [f_fix_r49_a3__anneal]
+
+# writer R97 (Joao 2026-12-30): R93 on Ant and Humanoid: one fresh uniform draw (K = 1, W = 1) on the banks without the
+# first / last 50 frames (7600 each), seeds 100-500; snapshots 1/2/4/8M for the R93 replays
+p44drawtrimah:
+  seeds: reported
+  n_seeds: 5
+  tasks: [ant, humanoid]
+  arms: [f_fix_win1_k1_trim50start__anneal, f_fix_win1_k1_trim50end__anneal]
+
+# writer R98 (Joao 2026-12-30): single-state discriminator D(s') on the full observation and on pose features, Humanoid and
+# SNU Humanoid, seeds 100-500 (controls: p8adv3 f_fix_adv_sn, p9inc / p14pos f_fix_adv_sn_pos)
+p45advout:
+  seeds: reported
+  n_seeds: 5
+  tasks: [humanoid, snu_humanoid]
+  arms: [f_fix_adv_sn_out__anneal, f_fix_adv_sn_pos_out__anneal]

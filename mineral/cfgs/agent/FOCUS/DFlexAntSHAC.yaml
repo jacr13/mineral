@@ -110,6 +110,7 @@ focus:
   adv_reward: gail # gail: -log(1 - D) >= 0; airl: the logit (signed)
   adv_reward_clip: 10.0 # rewards clamped to [-clip, clip]
   adv_disc_spectral_norm: false # spectral normalisation of D's linear layers (LayerNorm dropped then)
+  adv_disc_input: transition # writer R98: transition = D(s, s'); outcome = D(s') only (the post-action state before reset)
   adv_disc_layernorm: null # LayerNorm in D: null = without spectral norm only; true / false force it
   adv_add_transport: false # writer R42 (2): add the transport reward (FOCUS-T) to the discriminator reward
   adv_transport_loss_type: ot

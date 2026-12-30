@@ -331,8 +331,14 @@ class FOCUS(SHAC):
         self.adv_disc_ln = (not self.adv_disc_sn) if ln is None else bool(ln)
         norm_type = "LayerNorm" if self.adv_disc_ln else None
         # the GAIfO baseline's discriminator (cfgs/agent/GAIfO/DFlex.yaml): MLP 128-128, LayerNorm, SiLU, on [s, s']
+        # writer R98: adv_disc_input "transition" (default): D(s_t, s_{t+1}); "outcome": D(s_{t+1}) only, the post-action
+        # state before any reset (the state the direct reward scores); the previous state is dropped from D's training
+        # and from the actor's reward. Same MLP, only the input width changes (use_actions with action_dim 0 = one state).
+        self.adv_disc_input = cfg.get("adv_disc_input", "transition")
+        if self.adv_disc_input not in ("transition", "outcome"):
+            raise ValueError(f"Invalid adv_disc_input: {self.adv_disc_input}")
         self.adv_disc = TransitionDiscriminator(
-            {"obs": (obs_dim,)}, use_actions=False,
+            {"obs": (obs_dim,)}, action_dim=0, use_actions=self.adv_disc_input == "outcome",
             mlp_kwargs={"units": units, "norm_type": norm_type, "act_type": "SiLU"},
         ).to(self.device)
         if self.adv_disc_sn:
@@ -381,7 +387,8 @@ class FOCUS(SHAC):
         self._adv_exp_next = {k: v[n_idx, t_idx] for k, v in next_obs.items()}
         print(f"FOCUS adversarial: {n_idx.numel()} expert transitions from {N} demonstrations; D {units}, "
               f"gp {self.adv_gp_type} x {self.adv_gp_weight:g}, {self.adv_disc_updates} updates / epoch, "
-              f"spectral norm {self.adv_disc_sn}, LayerNorm {self.adv_disc_ln}, replay {self.adv_replay_size}, D lr {self.adv_disc_lr_schedule}")
+              f"spectral norm {self.adv_disc_sn}, LayerNorm {self.adv_disc_ln}, replay {self.adv_replay_size}, D lr {self.adv_disc_lr_schedule}, "
+              f"input {self.adv_disc_input}")
 
     def _clamp_state_grad(self, g):
         """Backward hook (writer R82): rescale the gradient into one simulator-state tensor [n, d] to per-env norm <= c."""
@@ -1037,16 +1044,22 @@ class FOCUS(SHAC):
     def _adversarial_rewards(self, prev_window, obs_window, obs_rms):
         """Per-step rewards [B, T] r_t = clamp(-log(1 - D(s_t, s_{t+1}))) of the rollout, differentiable through the
         states (D frozen), after one round of discriminator training on this rollout (see _init_adversarial)."""
-        z_prev = self._adv_features(prev_window)  # window entries are already normalised (rollout)
-        z_next = self._adv_features(obs_window)
-        if self.loss_use_detached_prev_obs:
-            z_prev = z_prev.detach()
-        x_agent = torch.cat([z_prev, z_next], dim=-1)  # [B, T, 2Z]
-        with torch.no_grad():
-            e_prev = self._adv_normalize(self._adv_exp_obs, obs_rms)
-            e_next = self._adv_normalize(self._adv_exp_next, obs_rms)
-            x_exp = torch.cat([self._adv_features({k: v[:, None] for k, v in e_prev.items()})[:, 0],
-                               self._adv_features({k: v[:, None] for k, v in e_next.items()})[:, 0]], dim=-1)
+        z_next = self._adv_features(obs_window)  # window entries are already normalised (rollout)
+        if self.adv_disc_input == "outcome":  # writer R98: D(s_{t+1}) only
+            x_agent = z_next  # [B, T, Z]
+            with torch.no_grad():
+                e_next = self._adv_normalize(self._adv_exp_next, obs_rms)  # the expert's valid next_obs
+                x_exp = self._adv_features({k: v[:, None] for k, v in e_next.items()})[:, 0]
+        else:
+            z_prev = self._adv_features(prev_window)
+            if self.loss_use_detached_prev_obs:
+                z_prev = z_prev.detach()
+            x_agent = torch.cat([z_prev, z_next], dim=-1)  # [B, T, 2Z]
+            with torch.no_grad():
+                e_prev = self._adv_normalize(self._adv_exp_obs, obs_rms)
+                e_next = self._adv_normalize(self._adv_exp_next, obs_rms)
+                x_exp = torch.cat([self._adv_features({k: v[:, None] for k, v in e_prev.items()})[:, 0],
+                                   self._adv_features({k: v[:, None] for k, v in e_next.items()})[:, 0]], dim=-1)
         if self.adv_guard_input_clip > 0:
             c = self.adv_guard_input_clip
             with torch.no_grad():
@@ -1251,8 +1264,10 @@ class FOCUS(SHAC):
         nxt = {k: v[idx] for k, v in self._adv_buf_next.items()}
         if self.loss_norm_stats is None and obs_rms is not None:
             prev, nxt = self._adv_normalize(prev, obs_rms), self._adv_normalize(nxt, obs_rms)
-        return torch.cat([self._adv_features({k: v[:, None] for k, v in prev.items()})[:, 0],
-                          self._adv_features({k: v[:, None] for k, v in nxt.items()})[:, 0]], dim=-1)
+        z_next = self._adv_features({k: v[:, None] for k, v in nxt.items()})[:, 0]
+        if self.adv_disc_input == "outcome":  # writer R98
+            return z_next
+        return torch.cat([self._adv_features({k: v[:, None] for k, v in prev.items()})[:, 0], z_next], dim=-1)
 
     @torch.enable_grad()
     def _adv_train_discriminator(self, x_exp, x_agent, x_replay=None):
