@@ -357,6 +357,11 @@ for _d, _base in (('gp10', 'f_fix_adv_gp10_noln'), ('sn', 'f_fix_adv_sn')):
 # on positions only: both terms see POSITION_DIMS)
 F_ARMS['f_fix_combn_sn_demos1'] = dict(F_ARMS['f_fix_combn_sn'], _n_trajs=1)
 F_ARMS['f_fix_combn_sn_pos'] = dict(F_ARMS['f_fix_combn_sn'], _positions=True)
+# writer R98 (Joao 2026-12-30): the spectral-normalised discriminator on the outcome of each transition only, D(s'),
+# with the full observation and with the pose features (the per-task pose mask of the _pos arms); everything else as
+# the transition arms f_fix_adv_sn / f_fix_adv_sn_pos
+F_ARMS['f_fix_adv_sn_out'] = dict(F_ARMS['f_fix_adv_sn'], adv_disc_input='outcome')
+F_ARMS['f_fix_adv_sn_pos_out'] = dict(F_ARMS['f_fix_adv_sn_pos'], adv_disc_input='outcome')
 # writer R52, confirmed by Joao 2026-12-18: (2) the reward on positions only (as f_fix_ot_pos) on sub-windows of W = 1 / 2 / 4
 # states; (1) the W = 1 arm with one demonstration (and with sigma-2 demonstrations: f_fix_win1__anneal__n2)
 for _w in (1, 2, 4):
