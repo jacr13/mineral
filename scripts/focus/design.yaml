@@ -988,3 +988,11 @@ p43twoten:
   n_seeds: 5
   tasks: [hopper, ant, humanoid, snu_humanoid]
   arms: [f_fix_r49_a3__anneal]
+
+# writer R97 (Joao 2026-12-30): R93 on Ant and Humanoid: one fresh uniform draw (K = 1, W = 1) on the banks without the
+# first / last 50 frames (7600 each), seeds 100-500; snapshots 1/2/4/8M for the R93 replays
+p44drawtrimah:
+  seeds: reported
+  n_seeds: 5
+  tasks: [ant, humanoid]
+  arms: [f_fix_win1_k1_trim50start__anneal, f_fix_win1_k1_trim50end__anneal]

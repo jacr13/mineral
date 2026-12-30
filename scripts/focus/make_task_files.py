@@ -1087,7 +1087,7 @@ RESUME = {'+resume_ckpt': True}
 
 
 # writer R84: kept snapshots for the early-checkpoint diagnostics (same training; ckpt/snap_<k>k.pth with its normaliser)
-BATCH_SNAPSHOTS = {'p37snutrim': [1_000_000, 2_000_000, 4_000_000, 8_000_000], 'p40r88': [1_000_000, 2_000_000, 4_000_000, 8_000_000], 'p42drawtrim': [1_000_000, 2_000_000, 4_000_000, 8_000_000]}
+BATCH_SNAPSHOTS = {'p37snutrim': [1_000_000, 2_000_000, 4_000_000, 8_000_000], 'p40r88': [1_000_000, 2_000_000, 4_000_000, 8_000_000], 'p42drawtrim': [1_000_000, 2_000_000, 4_000_000, 8_000_000], 'p44drawtrimah': [1_000_000, 2_000_000, 4_000_000, 8_000_000]}
 
 
 def main():
