@@ -453,3 +453,10 @@ m12hum:
   seeds: tuning
   tasks: [humanoid]
   arms: [cheap-r48-ck2436]
+# M12.6 RTX 3090 timing reference for the more-supervision configuration (seed 100, as the m3main timing runs); the
+# more-rounds arm shares its first 24 rounds with m3main snu cheap, whose timing reference (timing_m3main.tsv) applies
+m12time:
+  seeds: reported
+  n_seeds: 1
+  tasks: [snu_humanoid]
+  arms: [cheap-b6r4]
