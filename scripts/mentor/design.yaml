@@ -429,3 +429,15 @@ m11krepBs:
   seeds: reported
   tasks: [snu_humanoid]
   arms: [cheap-track-k16-draw1, cheap-track-rponly-k16-draw1]
+
+# ---- Requests of 30 Dec (M12.2): rejoining at K 16 (the horizon of the tuned tracking), original penalty, gates,
+# objective-specific selection, phase offsets and solver; replay only and mixed. Tracking at K 16 λ x1 reused from
+# m11krepA / m11krepBs. Set B attached per task (experts/demos=<mentor>/inputs/demo_draw1/snu_humanoid).
+m12kA:
+  seeds: reported
+  tasks: [ant, snu_humanoid]
+  arms: [cheap-k16, cheap-rponly-k16]
+m12kBs:
+  seeds: reported
+  tasks: [snu_humanoid]
+  arms: [cheap-k16-draw1, cheap-rponly-k16-draw1]
