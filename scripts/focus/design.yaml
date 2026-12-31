@@ -1004,3 +1004,11 @@ p45advout:
   n_seeds: 5
   tasks: [humanoid, snu_humanoid]
   arms: [f_fix_adv_sn_out__anneal, f_fix_adv_sn_pos_out__anneal]
+
+# writer R100 (Joao 2026-12-31): R93 x R54 on SNU seeds 600-1000: one draw (p42drawtrim arms) and nearest in the retained
+# bank (p15trim arms), without the first / last 50 frames; final policies only (no snapshots)
+p46snutrimten:
+  seeds: reported_hi
+  n_seeds: 5
+  tasks: [snu_humanoid]
+  arms: [f_fix_win1_k1_trim50start__anneal, f_fix_win1_k1_trim50end__anneal, f_fix_r49_a2_trim50start__anneal, f_fix_r49_a2_trim50end__anneal]
