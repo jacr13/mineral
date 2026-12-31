@@ -147,6 +147,13 @@ PARTS = {
     'r48': {'rounds': 48},
     'ck2436': {'ckpt_rounds': [24, 36]},
     'b6r4': {'teacher.batches_per_round': 6, 'augment.replay_batches': 4},
+    # 31 Dec M12.7 (more rounds, chosen by M12.6): enough rounds to cover the Figure 4 FOCUS time caps (SNU 3.8166 h,
+    # Humanoid 4.0314 h on one RTX 3090; cap rounds projected ~93 / ~70 from the 48-round pilots), with full checkpoints
+    # in a window around the projected cap round
+    'r98': {'rounds': 98},
+    'r75': {'rounds': 75},
+    'cks': {'ckpt_rounds': list(range(86, 99)), 'ckpt_policy_only': True},
+    'ckh': {'ckpt_rounds': list(range(64, 76)), 'ckpt_policy_only': True},
     # 28 Dec M9: the shared tracking screen for every objective (teacher.screen_cost track); the hybrid objective
     # (running 0.5, last 0.5; the action penalty added once); tracking's action penalty at 0.25x / 4x the task's base
     # (Humanoid 0.05, SNU 0.005: the frozen values)

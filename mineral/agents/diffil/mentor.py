@@ -2032,7 +2032,11 @@ class MENTOR(Agent):
             t1 = time.time()
             fit_loss = self.fit(int(cfg.fit.steps), float(cfg.fit.lr), self.round)
             if self.round in [int(r_) for r_ in (cfg.get('ckpt_rounds', []) or [])]:  # M12.4: checkpoints at chosen rounds
-                self.save(os.path.join(self.ckpt_dir, f'round_{self.round:02d}.pth'))
+                if bool(cfg.get('ckpt_policy_only', False)):  # M12.7: the policy only (a full checkpoint is ~0.15 GB)
+                    torch.save({'round': int(self.round), 'policy': self.policy.state_dict(),
+                                'agent_steps': int(self.agent_steps)}, os.path.join(self.ckpt_dir, f'round_{self.round:02d}_policy.pth'))
+                else:
+                    self.save(os.path.join(self.ckpt_dir, f'round_{self.round:02d}.pth'))
             q = torch.quantile(cost, torch.tensor([0.1, 0.5, 0.9], device=self.device))
             self._log_round(
                 {

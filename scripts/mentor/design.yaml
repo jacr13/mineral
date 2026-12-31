@@ -460,3 +460,24 @@ m12time:
   n_seeds: 1
   tasks: [snu_humanoid]
   arms: [cheap-b6r4]
+
+# ---- Requests of 30 Dec (M12.7): the M12.6 choice (more rounds, 3 + 2 batches) to the Figure 4 FOCUS time budget ----
+# Caps frozen from the FOCUS runs (results/data/m12_7_caps.json): SNU 3.816570 h, Humanoid 4.031359 h (RTX 3090).
+# Schedules from timing alone (48-round pilots): SNU 98 rounds, Humanoid 75 rounds (cap rounds ~93 / ~70), checkpoints
+# around the cap. Score = last periodic evaluation at or before the cap + a dedicated 128-episode evaluation of that policy.
+m12long:
+  seeds: reported
+  tasks: [snu_humanoid, humanoid]
+  arms: [cheap-r98-cks, cheap-r75-ckh]
+  skip:
+    snu_humanoid: [cheap-r75-ckh]
+    humanoid: [cheap-r98-cks]
+# matching RTX 3090 timing references of the two long configurations (seed 100)
+m12longtime:
+  seeds: reported
+  n_seeds: 1
+  tasks: [snu_humanoid, humanoid]
+  arms: [cheap-r98-cks, cheap-r75-ckh]
+  skip:
+    snu_humanoid: [cheap-r75-ckh]
+    humanoid: [cheap-r98-cks]
