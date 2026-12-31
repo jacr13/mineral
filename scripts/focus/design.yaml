@@ -1012,3 +1012,11 @@ p46snutrimten:
   n_seeds: 5
   tasks: [snu_humanoid]
   arms: [f_fix_win1_k1_trim50start__anneal, f_fix_win1_k1_trim50end__anneal, f_fix_r49_a2_trim50start__anneal, f_fix_r49_a2_trim50end__anneal]
+
+# writer R101 (Joao 2026-12-31): R97 x R59 on Humanoid seeds 600-1000: one draw and nearest in bank, without the first /
+# last 50 frames; snapshots 1/2/4/8M for the R93 replays
+p47humtrimten:
+  seeds: reported_hi
+  n_seeds: 5
+  tasks: [humanoid]
+  arms: [f_fix_win1_k1_trim50start__anneal, f_fix_win1_k1_trim50end__anneal, f_fix_r49_a2_trim50start__anneal, f_fix_r49_a2_trim50end__anneal]
