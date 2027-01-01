@@ -521,3 +521,9 @@ m14drst:
   seeds: tuning
   tasks: [drone]
   arms: [scrtrack-saverounds-rst2]
+
+# M14.5 step 3: single reset + 25 % of every correction minibatch from the initial Stage I pairs (vs m14drst)
+m14dis:
+  seeds: tuning
+  tasks: [drone]
+  arms: [scrtrack-saverounds-rst2-is25]

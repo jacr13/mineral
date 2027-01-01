@@ -162,6 +162,7 @@ PARTS = {
     'nogate': {'gate.tau': 1000000000, 'gate.quantile': 0},
     # 2 Jan M14.5: drone, reset every training env once after the first correction fit (before round 2's collection)
     'rst2': {'rollout.reset_at_rounds': [2]},
+    'is25': {'fit.init_share': 0.25},
     # 28 Dec M9: the shared tracking screen for every objective (teacher.screen_cost track); the hybrid objective
     # (running 0.5, last 0.5; the action penalty added once); tracking's action penalty at 0.25x / 4x the task's base
     # (Humanoid 0.05, SNU 0.005: the frozen values)

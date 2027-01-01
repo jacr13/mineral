@@ -208,3 +208,6 @@ mentor:
     # policy's visited states (state-spread units per sqrt(dim))
     plan_decay: 1.0
     offpolicy_sigma: 0.0
+    # > 0: this share of every correction-round minibatch is drawn from the initial Stage I pairs (same steps and
+    # batch size; the initial fit is unchanged). M14.5 drone diagnosis.
+    init_share: 0.0

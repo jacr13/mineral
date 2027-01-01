@@ -1547,10 +1547,17 @@ class MENTOR(Agent):
         g.manual_seed(self.seed * 100 + round_idx)
         bs = int(cfg.batch_size)
         weights = self.label_weights()
+        n_init = int(getattr(self, 'n_init', 0) or 0)
+        share = float(cfg.get('init_share', 0.0) or 0.0)
+        n0 = int(round(share * bs)) if (share > 0 and round_idx > 0 and 0 < n_init < self.data_s.shape[0]) else 0
         self.policy.train()
         self.policy.fitting = True
         for _ in range(steps):
-            idx = torch.randint(0, self.data_s.shape[0], (bs,), device=self.device, generator=g)
+            if n0 > 0:  # M14.5: a fixed share of every minibatch from the initial Stage I pairs (rows [0, n_init))
+                idx = torch.cat([torch.randint(0, n_init, (n0,), device=self.device, generator=g),
+                                 torch.randint(n_init, self.data_s.shape[0], (bs - n0,), device=self.device, generator=g)])
+            else:
+                idx = torch.randint(0, self.data_s.shape[0], (bs,), device=self.device, generator=g)
             diff = self.policy(self.data_s[idx]) - self.data_a[idx]
             if effect:
                 moved = (self.data_J[idx] @ diff.unsqueeze(-1)).squeeze(-1)
@@ -1876,6 +1883,7 @@ class MENTOR(Agent):
             self.data_a = getattr(self, 'A_labels', self.A_hat)[self.valid].clone()
             # origin tags: -1 = demo-side (Stage I pairs, labels on demo-derived states), 0 = visited, k = plan step
             self.data_k = torch.full((self.data_s.shape[0],), -1, dtype=torch.long, device=self.device)
+            self.n_init = int(self.data_s.shape[0])  # rows [0, n_init) = the initial Stage I pairs (fit.init_share)
             fit_loss = self.fit(int(cfg.fit.init_steps), float(cfg.fit.init_lr), 0)
             self.epoch = 0
             self._log_round({**stats, 'train/fit_loss': fit_loss, 'train/dataset_size': self.data_s.shape[0]})
