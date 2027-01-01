@@ -500,3 +500,12 @@ m13antrep:
   seeds: reported
   tasks: [ant]
   arms: [cheap-k16-it40, cheap-rponly-k16-it40]
+
+# ---- Requests of 1 Jan (M14.1): MENTOR on the Warp drone, FOCUS protocol, pilots on tuning seeds 10 / 20 / 30 ----
+# relative 18-d state, first eight demonstrations (MD5 858c51ab...), K 8, 12 rounds, mixed queries, gate off; the shared
+# tracking screen for both objectives; per-round policies saved (round 1 = the initial fit before correction).
+# Launch with --attach_input experts/demos=<mentor>/inputs/drone. Primary metric: results/first_action/m14_drone_eval.py
+m14drone:
+  seeds: tuning
+  tasks: [drone]
+  arms: [scrtrack-saverounds, track-scrtrack-saverounds]
