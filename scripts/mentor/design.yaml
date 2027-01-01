@@ -481,3 +481,16 @@ m12longtime:
   skip:
     snu_humanoid: [cheap-r75-ckh]
     humanoid: [cheap-r98-cks]
+
+# ---- Requests of 1 Jan (M13), pilots on tuning seeds 10 / 20 / 30, set A ----
+# M13.1: rejoining on Ant at K 16 (m12kA cheap-k16, mixed, 12 rounds, adaptive tol 0.05): iterations 20 / 40, action
+# penalty x1 / x0.5, gate tau 30 / off; per-round labels saved (costs, gate decisions, sources)
+m13ant:
+  seeds: tuning
+  tasks: [ant]
+  arms: [cheap-k16-saverounds, cheap-k16-it40-saverounds, cheap-k16-it40-lam05x-saverounds, cheap-k16-it40-lam05x-nogate-saverounds]
+# M13.2: rejoining on replay queries alone (m4fact cheap-rponly), action penalty x0.25 / x1 / x4 of each task's base
+m13rp:
+  seeds: tuning
+  tasks: [ant, humanoid, snu_humanoid]
+  arms: [cheap-rponly, cheap-rponly-lam025x, cheap-rponly-lam4x]

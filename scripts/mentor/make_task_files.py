@@ -154,6 +154,10 @@ PARTS = {
     'r75': {'rounds': 75},
     'cks': {'ckpt_rounds': list(range(86, 99)), 'ckpt_policy_only': True},
     'ckh': {'ckpt_rounds': list(range(64, 76)), 'ckpt_policy_only': True},
+    # 1 Jan M13.1: rejoining on Ant at K 16: more teacher iterations, half the action penalty, no gate
+    'it40': {'teacher.iters': 40},
+    'lam05x': lambda task: {'teacher.action_reg': 0.5 * BASE_LAM[task]},
+    'nogate': {'gate.tau': 1000000000, 'gate.quantile': 0},
     # 28 Dec M9: the shared tracking screen for every objective (teacher.screen_cost track); the hybrid objective
     # (running 0.5, last 0.5; the action penalty added once); tracking's action penalty at 0.25x / 4x the task's base
     # (Humanoid 0.05, SNU 0.005: the frozen values)

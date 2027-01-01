@@ -2068,6 +2068,9 @@ class MENTOR(Agent):
         if not used:
             return {}
         stats = {'train/teacher_iters_mean': float(np.mean(used)), 'train/teacher_iters_max': float(np.max(used))}
+        cap = int(getattr(self.teacher, 'iters', 0) or 0)
+        if cap > 0:  # M13.1: share of optimisation batches that ran to the iteration limit
+            stats['train/teacher_iters_at_cap'] = float(np.mean([u >= cap for u in used]))
         self.teacher.iters_used = []
         early = getattr(self.teacher, 'early_stats', None)
         if early:  # teacher.early_stop: share of labels whose plan stopped early, and the mean horizon used
