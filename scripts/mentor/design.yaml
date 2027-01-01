@@ -509,3 +509,9 @@ m14drone:
   seeds: tuning
   tasks: [drone]
   arms: [scrtrack-saverounds, track-scrtrack-saverounds]
+# M13.2 reporting (frozen 1 Jan from m13rp on replay alone: rejoining λ x4 on every task, at the grid boundary); carried to
+# mixed queries without retuning (m3main cheap + lam4x); tracking controls unchanged (m4fact)
+m13rprep:
+  seeds: reported
+  tasks: [ant, humanoid, snu_humanoid]
+  arms: [cheap-rponly-lam4x, cheap-lam4x]
