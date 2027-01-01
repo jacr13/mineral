@@ -494,3 +494,9 @@ m13rp:
   seeds: tuning
   tasks: [ant, humanoid, snu_humanoid]
   arms: [cheap-rponly, cheap-rponly-lam025x, cheap-rponly-lam4x]
+# M13.1 confirmation (frozen 1 Jan from m13ant: 40 iterations, λ x1, gate 30): both sources on the reported seeds;
+# unchanged K 16 rejoining = m12kA cheap-k16 / cheap-rponly-k16
+m13antrep:
+  seeds: reported
+  tasks: [ant]
+  arms: [cheap-k16-it40, cheap-rponly-k16-it40]
