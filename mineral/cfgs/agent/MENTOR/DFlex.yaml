@@ -167,6 +167,7 @@ mentor:
     noise: 0.05
     reset_every: 0  # >0: reset the first reset_fraction of the envs every this many steps
     reset_fraction: 1.0
+    reset_at_rounds: []  # rounds before whose collection every training env is reset to a fresh start (M14.5)
 
   # extra teacher labels per round on demo states plus noise (DART-style coverage near the demos)
   augment:

@@ -515,3 +515,9 @@ m13rprep:
   seeds: reported
   tasks: [ant, humanoid, snu_humanoid]
   arms: [cheap-rponly-lam4x, cheap-lam4x]
+# M14.5 (2 Jan): drone diagnosis, tuning seeds only: rejoining with one reset of all training envs after the first
+# correction fit (before round 2's collection); controls = the six m14drone runs
+m14drst:
+  seeds: tuning
+  tasks: [drone]
+  arms: [scrtrack-saverounds-rst2]

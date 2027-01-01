@@ -1583,6 +1583,17 @@ class MENTOR(Agent):
         frac = float(cfg.get('reset_fraction', 1.0))
         if self.obs is None:
             self.obs = self._state_obs(self._convert_obs(self.env.reset()))
+        elif int(self.round) in [int(r_) for r_ in (cfg.get('reset_at_rounds', []) or [])]:
+            # M14.5: all training envs to fresh starts of the standard distribution before this round's collection
+            # (observations and episode clocks refreshed by the env's reset); later collections stay continuous
+            self.obs = self._state_obs(self._convert_obs(self.env.reset()))
+        if str(getattr(self.spec, 'env_name', '')).startswith('drone'):  # M14.5 diagnostics only (never a training input)
+            d0 = self.obs[:, 0:3].norm(dim=-1)
+            v0 = self.obs[:, 12:15].norm(dim=-1)
+            q = torch.tensor([0.5, 0.9], device=self.device)
+            self.collect_start_stats = {
+                'collect/start_dist_q50': float(d0.quantile(q[0])), 'collect/start_dist_q90': float(d0.quantile(q[1])),
+                'collect/start_dist_far10': float((d0 > 10).float().mean()), 'collect/start_speed_q50': float(v0.quantile(q[0]))}
         n_reset = int(round(frac * self.num_actors))
         visited, nexts, acts, breaks = [], [], [], []
         if self.full_state:  # save the full state of the (step, env) pairs the teacher will label
@@ -2053,6 +2064,7 @@ class MENTOR(Agent):
                     **adv_stats,
                     **relabel_stats,
                     **self._teacher_iter_stats(),
+                    **getattr(self, 'collect_start_stats', {}),
                     'time/rollout': t_roll,
                     'time/teacher': t_teach,
                     'time/fit': time.time() - t1,
