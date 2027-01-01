@@ -93,8 +93,8 @@ def records():
         for arm in ARMS:
             for s in SEEDS:
                 n = f'{pre}_{arm}_s{s}'
-                if n not in replay:
-                    continue
+                if n not in replay or not os.path.exists(B.local(replay[n], 'replay.json')):
+                    continue  # not replayed yet
                 d = json.load(open(B.local(replay[n], 'replay.json')))['ckpt/final.pth']['deterministic']
                 tr = train[n]['train_run']
                 ret = float(np.mean(json.load(open(B.local(tr, 'scores.json')))['eval_scores/episode_rewards']))
