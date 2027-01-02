@@ -306,3 +306,11 @@ p8probe:
   seeds: tuning
   tasks: [humanoid]
   arms: [bl_lwail]
+
+# MENTOR R13 (reviews of 2 Jan; Joao 2 Jan: go): full-length RTX 3090 timing run of the FOCUS main arm on the humanoids,
+# seed 100, same commit as p3main / p3time (0146564), full budget (p3time ran 5 %). Launched by the MENTOR agent.
+p13timefull:
+  seeds: reported
+  n_seeds: 1
+  tasks: [humanoid, snu_humanoid]
+  arms: [f_fix_ot__anneal]
